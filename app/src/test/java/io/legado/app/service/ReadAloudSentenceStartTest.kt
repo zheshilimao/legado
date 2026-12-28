@@ -57,7 +57,8 @@ class ReadAloudSentenceStartTest {
             .substringBefore("override fun showHelp()")
         val visible = activity.substringAfter("private fun readAloudFromVisiblePosition(")
             .substringBefore("override fun onClickReadAloud()")
-        val readFromHere = activity.substringAfter("llReadFromHere.setOnClickListener")
+        val floatReadFromHere = activity
+            .substringAfter("readAloudFloatBarContainer.llReadFromHere.setOnClickListener")
             .substringBefore("}")
         val rewind = service.substringAfter("if (shouldRewindReadAloudToSentenceStart(")
             .substringBefore("readAloudChapterStart = readAloudNumber")
@@ -90,6 +91,9 @@ class ReadAloudSentenceStartTest {
         assertTrue(service.contains("pageIndex = textChapter.getPageIndexByCharIndex(readAloudNumber)"))
         assertTrue(select.contains("ReadBook.readAloud(startPos = startPos, rewindToSentenceStart = false)"))
         assertFalse(select.contains("rewindToSentenceStart = true"))
+        val readFromHere = activity.substringAfter("override fun readFromVisiblePosition()")
+            .substringBefore("override fun onRealtimeStatusChanged()")
+        assertTrue(floatReadFromHere.contains("readAloudFromVisiblePosition(rewindToSentenceStart = false)"))
         assertTrue(readFromHere.contains("if (paragraphModeActive) startParagraphFromTop()"))
         assertTrue(readFromHere.contains("readAloudFromVisiblePosition(rewindToSentenceStart = false)"))
     }

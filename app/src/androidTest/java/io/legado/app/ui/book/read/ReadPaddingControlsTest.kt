@@ -13,6 +13,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.RootMatchers.isDialog
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,6 +33,7 @@ import io.legado.app.ui.book.read.config.PaddingConfigDialog
 import io.legado.app.ui.widget.DetailSeekBar
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.dpToPx
+import org.hamcrest.Matchers.allOf
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,7 +88,7 @@ class ReadPaddingControlsTest {
                 var compactTrackWidth = 0
                 scenario.onActivity { activity ->
                     assertFalse(AppConfig.readPaddingLargeControls)
-                    val root = panel(activity).requireView()
+                    val root = dialogRoot(activity)
                     compactTrackWidth = verifyControls(root, 28, 24, 40)
                     assertTrue("The slider must have more width than both adjust buttons",
                         compactTrackWidth > 56.dpToPx())
@@ -94,12 +96,12 @@ class ReadPaddingControlsTest {
                 verifyQuickTaps(scenario)
                 val compactInterval = verifyRepeatsStop(scenario, MotionEvent.ACTION_UP)
                 scenario.onActivity {
-                    assertTrue(panel(it).requireView().findViewById<View>(R.id.btn_region_header).performLongClick())
+                    assertTrue(dialogRoot(it).findViewById<View>(R.id.btn_region_header).performLongClick())
                 }
                 awaitSize(scenario, 48)
                 scenario.onActivity { activity ->
                     assertTrue(AppConfig.readPaddingLargeControls)
-                    val root = panel(activity).requireView()
+                    val root = dialogRoot(activity)
                     assertEquals(2 * (48.dpToPx() - 28.dpToPx()),
                         compactTrackWidth - verifyControls(root, 48, 48, 48))
                     assertTrue(root.findViewById<View>(R.id.btn_region_body).isSelected)
@@ -113,7 +115,7 @@ class ReadPaddingControlsTest {
                 awaitSize(scenario, 28)
                 screenshot(scenario, "padding-compact")
                 scenario.onActivity { activity ->
-                    val root = panel(activity).requireView()
+                    val root = dialogRoot(activity)
                     verifyControls(root, 28, 24, 40)
                     assertTrue(root.findViewById<View>(R.id.btn_region_body).performLongClick())
                     panel(activity).dismissNow()
@@ -121,7 +123,7 @@ class ReadPaddingControlsTest {
                 }
                 awaitSize(scenario, 48)
                 screenshot(scenario, "padding-large")
-                scenario.onActivity { verifyControls(panel(it).requireView(), 48, 48, 48) }
+                scenario.onActivity { verifyControls(dialogRoot(it), 48, 48, 48) }
             }
         } finally {
             instrumentation.runOnMainSync {
@@ -179,7 +181,7 @@ class ReadPaddingControlsTest {
                 textTop + textLayout.height / 2f, 1f)
         }
         val headerRow = root.findViewById<View>(R.id.header_controls)
-        assertEquals(24.dpToPx(), (headerRow.parent as View).paddingTop)
+        assertEquals(8.dpToPx(), (headerRow.parent as View).paddingTop)
         assertEquals((if (buttonSize == 48) 12 else 13).dpToPx(),
             root.findViewById<View>(R.id.dsb_top).top - headerRow.bottom)
         listOf(R.id.sw_lock_lr, R.id.sw_lock_tb, R.id.sw_show_line).forEach { id ->
@@ -198,7 +200,7 @@ class ReadPaddingControlsTest {
 
     private fun verifyBodyLink(scenario: ActivityScenario<ReadBookActivity>) {
         scenario.onActivity { activity ->
-            val root = panel(activity).requireView()
+            val root = dialogRoot(activity)
             val top = root.findViewById<DetailSeekBar>(R.id.dsb_top)
             val bottom = root.findViewById<DetailSeekBar>(R.id.dsb_bottom)
             val link = root.findViewById<ThemeSwitch>(R.id.sw_lock_tb)
@@ -245,9 +247,11 @@ class ReadPaddingControlsTest {
             link.performClick()
             root.findViewById<View>(R.id.iv_reset).performClick()
         }
-        onView(withId(android.R.id.button1)).inRoot(isDialog()).perform(click())
+        onView(allOf(withId(android.R.id.button1), isDisplayed()))
+            .inRoot(isDialog())
+            .perform(click())
         scenario.onActivity { activity ->
-            val root = panel(activity).requireView()
+            val root = dialogRoot(activity)
             assertFalse(ReadBookConfig.paddingTopBottomLinked)
             assertFalse(root.findViewById<ThemeSwitch>(R.id.sw_lock_tb).isChecked)
             val defaults = ReadBookConfig.Config()
@@ -275,7 +279,7 @@ class ReadPaddingControlsTest {
             try { assertTrue(button.dispatchTouchEvent(event)) } finally { event.recycle() }
         }
         scenario.onActivity {
-            slider = panel(it).requireView().findViewById(R.id.dsb_top)
+            slider = dialogRoot(it).findViewById(R.id.dsb_top)
             button = slider.findViewById(R.id.iv_seek_plus)
             originalCallback = slider.onChanged
             originalProgress = slider.progress
@@ -292,7 +296,7 @@ class ReadPaddingControlsTest {
             var stoppedCount = 0
             scenario.onActivity {
                 if (switchRegion == null) dispatch(endAction)
-                else assertTrue(panel(it).requireView().findViewById<View>(switchRegion).performLongClick())
+                else assertTrue(dialogRoot(it).findViewById<View>(switchRegion).performLongClick())
                 stoppedCount = samples.size
             }
             SystemClock.sleep(350)
@@ -317,7 +321,7 @@ class ReadPaddingControlsTest {
         var originalProgress = 0
         val changes = CopyOnWriteArrayList<Int>()
         scenario.onActivity {
-            slider = panel(it).requireView().findViewById(R.id.dsb_top)
+            slider = dialogRoot(it).findViewById(R.id.dsb_top)
             originalProgress = slider.progress
             originalCallback = slider.onChanged
             slider.onChanged = { value ->
@@ -363,12 +367,15 @@ class ReadPaddingControlsTest {
     private fun panel(activity: ReadBookActivity) = activity.supportFragmentManager
         .findFragmentByTag("padding-test") as PaddingConfigDialog
 
+    private fun dialogRoot(activity: ReadBookActivity): View =
+        checkNotNull(panel(activity).requireDialog().findViewById(R.id.root_view))
+
     private fun awaitSize(scenario: ActivityScenario<ReadBookActivity>, size: Int) {
         val deadline = SystemClock.uptimeMillis() + 10000
         do {
             var ready = false
             scenario.onActivity {
-                val slider = panel(it).view?.findViewById<View>(R.id.dsb_top)
+                val slider = panel(it).dialog?.findViewById<View>(R.id.dsb_top)
                 ready = slider?.findViewById<View>(R.id.iv_seek_plus)?.width == size.dpToPx()
             }
             if (ready) return

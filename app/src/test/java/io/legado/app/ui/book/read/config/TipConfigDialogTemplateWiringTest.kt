@@ -11,6 +11,29 @@ import javax.xml.parsers.DocumentBuilderFactory
 class TipConfigDialogTemplateWiringTest {
 
     @Test
+    fun `reader info dialog keeps its cards scrollable within a bounded height`() {
+        val layout = readProjectFile("src/main/res/layout/dialog_tip_config.xml")
+        val source = readProjectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/TipConfigDialog.kt"
+        )
+
+        assertTrue(layout.contains("androidx.core.widget.NestedScrollView"))
+        assertTrue(layout.contains("android:id=\"@+id/scroll_view\""))
+        assertTrue(layout.contains("@drawable/bg_tip_section"))
+        assertFalse(layout.contains("android:id=\"@+id/ll_tip_header\""))
+        assertFalse(layout.contains("android:id=\"@+id/iv_close\""))
+        assertTrue(source.contains("class TipConfigDialog : DialogFragment()"))
+        assertTrue(source.contains("AlertDialog.Builder(requireContext())"))
+        assertTrue(source.contains(".setTitle(R.string.information)"))
+        assertTrue(source.contains("dialog.setView(binding.root)"))
+        assertTrue(source.contains("dialog.applyTint()"))
+        assertTrue(source.contains("binding.scrollView.layoutParams"))
+        assertTrue(source.contains("0.52f"))
+        assertTrue(source.contains("460.dpToPx()"))
+        assertTrue(source.contains("340.dpToPx()"))
+    }
+
+    @Test
     fun `template editor layout is scrollable and exposes edit and placeholder controls`() {
         val layout = readProjectFile("src/main/res/layout/dialog_reader_info_template.xml")
 

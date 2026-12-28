@@ -3,14 +3,12 @@ package io.legado.app.ui.book.read
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.TypedValue
-import android.view.MotionEvent
+import android.view.Gravity
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -27,8 +25,8 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ViewReadAloudFloatBarBinding
 import io.legado.app.help.CoverRotationController
 import io.legado.app.help.coverBorderFadeAlpha
-import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.help.config.AppConfig
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.model.BookCover
@@ -39,49 +37,38 @@ import io.legado.app.ui.widget.image.CircleImageView
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.dpToPx
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Reader-only controls; positions are fractions of the safe viewport, so rotation stays reachable. */
+/**
+ * 阅读页上的朗读播放控件：
+ * 左侧胶囊固定贴左边缘（封面/暂停/停止），右侧胶囊固定贴右边缘（原进度/从本页），
+ * 只在朗读进行中且朗读菜单打开时显示。
+ */
 class ReadAloudControls(
     private val binding: ViewReadAloudFloatBarBinding,
     private val refresh: () -> Unit,
     private val openImmersive: (View, Float) -> Unit = { _, _ -> },
+    private val dismissMenu: () -> Unit = {},
+    private val menuTopOnScreen: () -> Int? = { null },
 ) : SharedPreferences.OnSharedPreferenceChangeListener {
     private val bar = binding.root
     private val context = bar.context
     private val prefs = context.defaultSharedPreferences
     private val parent get() = bar.parent as ViewGroup
-    private val legacy get() = binding.llLegacyControls
-    private val capsule get() = binding.llImmersiveCapsule
+    private val capsule get() = binding.llPlaybackCapsule
+    private val positionPill get() = binding.llPlaybackPosition
     private var menuVisible = false
-    private var hidden = false
-    private var movement = 0f
-    private var wasFollowing = true
-    private var running = false
-    private var dragging = false
-    private var downX = 0f
-    private var downY = 0f
-    private var initialX = 0f
-    private var initialY = 0f
-    private var immersiveMode = false
     private var transitionPending = false
-    /** 过渡期间冻结 position()：共享元素在过渡开始时采样目标，中途重排会让落点漂移。 */
+    /** 过渡期间冻结位置：共享元素在过渡开始时采样目标，中途重排会让落点漂移。 */
     private var positionFrozen = false
-    private var collapsed = false
-    private var capsuleExpanded = 1f
-    private var barWidth = 0
-    private var barHeight = 0
-    private var capsuleCollapsedWidth = 0
-    private var capsuleExpandedWidth = 0
-    private var capsuleButtonSize = 0
-    private var capsuleGap = 0
-    private var modeAnimator: ValueAnimator? = null
-    private var collapseAnimator: ValueAnimator? = null
+    private var pillHeight = 0
+    private var capsuleWidth = 0
+    private var positionWidth = 0
     private var returnCoverAnimator: ValueAnimator? = null
     private var lastCoverKey: String? = null
+    private var coverReturnToken = 0
     private val capsuleRotation = CoverRotationController(
-        binding.ivCapsuleCover,
+        binding.ivPlaybackCover,
         isPlaying = { BaseReadAloudService.isPlay() },
     )
     private var followingImmersive = false
@@ -107,16 +94,13 @@ class ReadAloudControls(
             }
         }
     }
-    private val autoCollapse = Runnable {
-        // 沉浸听书在前台时保持展开状态，返回后再重新开始计时收起
-        if (BaseReadAloudService.immersiveListenActive) return@Runnable
-        animateCollapse(true)
-    }
     private val layoutListener = View.OnLayoutChangeListener { view, left, _, right, _, oldLeft, _, oldRight, _ ->
-        if (view === parent && right - left != oldRight - oldLeft && bar.isVisible) {
-            updateSize(immersiveMode)
+        if (bar.isVisible) {
+            if (view === parent && right - left != oldRight - oldLeft) {
+                updateSize()
+            }
+            position()
         }
-        if (!dragging) position()
     }
 
     init {
@@ -124,37 +108,21 @@ class ReadAloudControls(
         bar.addOnLayoutChangeListener(layoutListener)
         parent.addOnLayoutChangeListener(layoutListener)
         bar.post(followImmersiveAngle)
-        listOf(
-            bar, binding.ivPauseAloud, binding.llBackToSpeech, binding.llReadFromHere,
-            binding.ivCapsuleCover, binding.ivCapsulePause, binding.ivCapsuleStop,
-        ).forEach { it.setOnTouchListener(::onTouch) }
         binding.ivPauseAloud.setOnLongClickListener {
             ReadAloud.stop(context)
+            dismissMenu()
             true
         }
-        binding.ivCapsulePause.setOnLongClickListener {
+        binding.ivStopAloud.setOnClickListener {
             ReadAloud.stop(context)
-            true
+            dismissMenu()
         }
-        binding.ivCapsulePause.setOnClickListener {
-            resetAutoCollapse()
-            if (BaseReadAloudService.pause) ReadAloud.resume(context) else ReadAloud.pause(context)
-        }
-        binding.ivCapsuleStop.setOnClickListener {
-            resetAutoCollapse()
-            ReadAloud.stop(context)
-        }
-        binding.ivCapsuleCover.setOnClickListener {
-            resetAutoCollapse()
+        binding.ivPlaybackCover.setOnClickListener {
             if (transitionPending) return@setOnClickListener
-            if (collapsed || capsuleExpanded < 1f) {
-                animateCollapse(false)
-            } else {
-                transitionPending = true
-                // 共享元素过渡期间锁定角度：圆封面只做位置与尺寸变化，不边转边缩
-                pauseRotationForTransition()
-                openImmersive(binding.ivCapsuleCover, capsuleRotation.currentAngle)
-            }
+            transitionPending = true
+            // 共享元素过渡期间锁定角度：圆封面只做位置与尺寸变化，不边转边缩
+            pauseRotationForTransition()
+            openImmersive(binding.ivPlaybackCover, capsuleRotation.currentAngle)
         }
     }
 
@@ -162,8 +130,7 @@ class ReadAloudControls(
         if (key == PreferKey.coverRotation) {
             capsuleRotation.sync()
         } else if (key?.startsWith("readAloudControls") == true) {
-            if (key != PreferKey.readAloudControlsX && key != PreferKey.readAloudControlsY) reveal()
-            else position()
+            refresh()
         }
     }
 
@@ -171,94 +138,39 @@ class ReadAloudControls(
         this.menuVisible = menuVisible
         val following = ReadAloud.followReadAloudPosition
         val isRun = BaseReadAloudService.isRun
-        // 新开一次朗读（读完自动停止后再点朗读）时，控件要从完全展开状态出现
-        val startNewRun = isRun != running
-        if (startNewRun || following && !wasFollowing) {
-            hidden = false
-            movement = 0f
-        }
-        running = isRun
-        wasFollowing = following
-        val showPause = following && prefs.getBoolean(PreferKey.readAloudControlsPause, true)
-        val immersive = showPause && AppConfig.readAloudControlsImmersive
+        val showPause = prefs.getBoolean(PreferKey.readAloudControlsPause, true)
+        val showImmersive = prefs.getBoolean(PreferKey.readAloudControlsImmersive, true)
+        val showPositionPref = prefs.getBoolean(PreferKey.readAloudControlsPosition, true)
+        val showLeft = showImmersive || showPause
         val shouldShow = ReadAloudBarVisibility.shouldShow(
-            isRun, following, menuVisible, showPause,
-            prefs.getBoolean(PreferKey.readAloudControlsPosition, true),
-        ) && !hidden
-        val wasVisible = bar.isVisible
+            isRun = isRun,
+            following = following,
+            menuVisible = menuVisible,
+            pauseEnabled = showPause,
+            positionEnabled = showPositionPref,
+            immersiveEnabled = showImmersive,
+        )
         bar.isVisible = shouldShow
-        // 浮窗不可见时停掉封面旋转，重新显示后从当前角度续转
-        capsuleRotation.setObscured(!shouldShow || !immersive)
-        if (!shouldShow || !immersive) {
+        capsule.isVisible = showLeft
+        positionPill.isVisible = showPositionPref && !following
+        binding.ivPlaybackCover.isVisible = showImmersive
+        binding.ivStopAloud.isVisible = showImmersive
+        binding.ivPauseAloud.isVisible = showPause
+        // 浮窗不可见或封面关闭时停掉封面旋转，重新显示后从当前角度续转
+        capsuleRotation.setObscured(!shouldShow || !showImmersive)
+        if (!shouldShow) {
             coverReturnToken++
             returnCoverAnimator?.cancel()
-        }
-        if (!shouldShow) {
-            bar.removeCallbacks(autoCollapse)
-            collapseAnimator?.cancel()
-            collapseAnimator = null
             return
         }
-        if (immersive) loadCapsuleCover()
-        binding.ivPauseAloud.isVisible = showPause
-        binding.llBackToSpeech.isVisible = !showPause
-        binding.llReadFromHere.isVisible = !showPause
-        binding.vBarDivider.isVisible = !showPause
+        if (showImmersive) loadCapsuleCover()
         val iconRes = if (BaseReadAloudService.pause) R.drawable.ic_play_24dp else R.drawable.ic_pause_24dp
         val descRes = if (BaseReadAloudService.pause) R.string.resume else R.string.pause
         binding.ivPauseAloud.setImageResource(iconRes)
         binding.ivPauseAloud.contentDescription = context.getString(descRes)
-        binding.ivCapsulePause.setImageResource(iconRes)
-        binding.ivCapsulePause.contentDescription = context.getString(descRes)
-        val background = context.bottomBackground
-        // The light theme's default text color is translucent. Only fade the control surface.
-        val foreground = ColorUtils.withAlpha(context.getPrimaryTextColor(ColorUtils.isColorLight(background)), 1f)
-        val opacity = prefs.getInt(PreferKey.readAloudControlsOpacity, 90).coerceIn(0, 100) / 100f
-        (bar.background.mutate() as GradientDrawable).apply {
-            setColor(ColorUtils.withAlpha(background, opacity))
-            setStroke(1.dpToPx(), ColorUtils.withAlpha(foreground, if (AppConfig.isEInkMode) 1f else .25f))
-        }
-        binding.ivPauseAloud.setColorFilter(foreground)
-        binding.ivCapsulePause.setColorFilter(foreground)
-        binding.ivCapsuleStop.setColorFilter(foreground)
-        binding.ivBackToSpeech.setColorFilter(foreground)
-        binding.ivReadFromHere.setColorFilter(foreground)
-        // 不给文字或图标加独立底色、阴影：低透明度时统一由浮窗背景不透明度控制，避免突兀色块
-        for (label in listOf(binding.tvBackToSpeech, binding.tvReadFromHere)) {
-            label.setTextColor(foreground)
-        }
-        binding.vBarDivider.setBackgroundColor(ColorUtils.withAlpha(foreground, .3f))
-        if (immersive != immersiveMode) {
-            if (wasVisible) {
-                switchMode(immersive, showPause)
-            } else {
-                // 控件从隐藏到首次显示时直接就位，避免从已隐藏的旧样式做一次无意义过渡
-                immersiveMode = immersive
-                collapsed = false
-                capsuleExpanded = 1f
-                legacy.isVisible = !immersive
-                capsule.isVisible = immersive
-                updateSize(immersive)
-                position()
-                if (immersive) resetAutoCollapse()
-            }
-        } else {
-            // 控件重新出现或新开一次朗读时一律展开到位，避免沿用上次收起成圆的状态
-            if (immersive && (!wasVisible || startNewRun)) {
-                collapseAnimator?.cancel()
-                collapseAnimator = null
-                collapsed = false
-                capsuleExpanded = 1f
-            }
-            updateSize(immersive)
-            position()
-            if (immersive && (!wasVisible || startNewRun)) startAutoCollapseCountdown()
-        }
-        if (!immersive) {
-            bar.removeCallbacks(autoCollapse)
-            collapseAnimator?.cancel()
-            collapseAnimator = null
-        }
+        updateSize()
+        position()
+        capsuleRotation.sync()
     }
 
     private fun loadCapsuleCover() {
@@ -268,7 +180,7 @@ class ReadAloudControls(
             .joinToString("|")
         if (key == lastCoverKey) return
         lastCoverKey = key
-        val cover = binding.ivCapsuleCover
+        val cover = binding.ivPlaybackCover
         if (path.isNullOrBlank() || AppConfig.useDefaultCover) {
             // 和沉浸页大封面用同一张详情页封面快照，转起来是同一张图
             cover.post {
@@ -283,347 +195,223 @@ class ReadAloudControls(
             .into(cover)
     }
 
-    private fun switchMode(immersive: Boolean, showPause: Boolean) {
-        val from = if (immersive) legacy else capsule
-        val to = if (immersive) capsule else legacy
-        val fromWidth = barWidth.takeIf { it > 0 } ?: bar.width
-        modeAnimator?.cancel()
-        collapseAnimator?.cancel()
-        collapseAnimator = null
-        collapsed = false
-        capsuleExpanded = 1f
-        immersiveMode = immersive
-        updateSize(immersive)
-        val toWidth = barWidth
-        from.isVisible = true
-        to.isVisible = true
-        modeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 260L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                val progress = it.animatedValue as Float
-                from.alpha = 1f - progress
-                from.scaleX = 1f - .08f * progress
-                from.scaleY = 1f - .08f * progress
-                to.alpha = progress
-                to.scaleX = .92f + .08f * progress
-                to.scaleY = .92f + .08f * progress
-                applyBarSize((fromWidth + (toWidth - fromWidth) * progress).roundToInt(), barHeight)
-                position()
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    from.isVisible = false
-                    from.alpha = 1f
-                    from.scaleX = 1f
-                    from.scaleY = 1f
-                    to.alpha = 1f
-                    to.scaleX = 1f
-                    to.scaleY = 1f
-                    if (immersiveMode) applyCapsuleExpansion() else applyBarSize(barWidth, barHeight)
-                    position()
-                    if (immersiveMode) resetAutoCollapse()
-                }
-
-                override fun onAnimationCancel(animation: Animator) {
-                    from.isVisible = false
-                    from.alpha = 1f
-                    from.scaleX = 1f
-                    from.scaleY = 1f
-                    to.alpha = 1f
-                    to.scaleX = 1f
-                    to.scaleY = 1f
-                    if (immersiveMode) applyCapsuleExpansion() else applyBarSize(barWidth, barHeight)
-                }
-            })
-            start()
+    private fun updateSize() {
+        val parentWidth = parent.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels
+        val availableWidthPx = parentWidth.coerceAtLeast(MIN_BAR_WIDTH.dpToPx())
+        val density = context.resources.displayMetrics.density
+        val showPause = prefs.getBoolean(PreferKey.readAloudControlsPause, true)
+        val showImmersive = prefs.getBoolean(PreferKey.readAloudControlsImmersive, true)
+        val showPosition = prefs.getBoolean(PreferKey.readAloudControlsPosition, true) &&
+            !ReadAloud.followReadAloudPosition
+        val showLeft = showImmersive || showPause
+        val pauseOnly = !showImmersive && showPause
+        val requestedWidthDp = readAloudControlWidth(prefs).toFloat()
+        val baseScale = requestedWidthDp / DEFAULT_BAR_WIDTH
+        val baseHeightDp = requestedWidthDp / BAR_LEGACY_SHRINK / BAR_LEGACY_DIVISOR
+        val basePaddingDp = (4f * baseScale).coerceAtLeast(2f)
+        val baseCoverDp = (baseHeightDp - 6f * baseScale).coerceAtLeast(20f)
+        val baseButtonDp = (baseHeightDp * .8f).coerceAtLeast(20f)
+        val baseCapsuleGapDp = (4f * baseScale).coerceAtLeast(2f)
+        val baseCapsuleWidthDp = when {
+            !showLeft -> 0f
+            pauseOnly -> baseHeightDp
+            else -> basePaddingDp * 2 + baseCoverDp +
+                (if (showPause) baseCapsuleGapDp + baseButtonDp else 0f) +
+                baseCapsuleGapDp + baseButtonDp
         }
-    }
-
-    private fun updateSize(immersive: Boolean) {
-        val width = minOf(
-            readAloudControlWidth(prefs).dpToPx(),
-            (parent.width - 32.dpToPx()).coerceAtLeast(MIN_BAR_WIDTH.dpToPx()),
-        )
-        // 内容缩放基准是首版的实际控件宽度（用户宽度 288 × 0.74 = 213dp）：
-        // 宽度恢复成用户全宽后，同样的实际宽度要对应同样的图标、字号，不能按 288 折算。
-        val scale = width / (288f * BAR_LEGACY_SHRINK).dpToPx()
-        // 首版高度取「用户宽度 ÷ 6」，长条实际显示宽度是「用户宽度 × 0.74」，
-        // 所以外形是 4.44 : 1（288 → 213 × 48）；宽度恢复成用户全宽后，
-        // 高度按同一外形放大（288 → 288 × 65），既不拉长也不压扁。
-        // 宽度下限取 120dp：85dp 时按比例只有 19dp 高，装不下胶囊里最小 20dp 的封面与按钮
-        val height = (width / BAR_LEGACY_SHRINK / BAR_LEGACY_DIVISOR).roundToInt().coerceAtLeast(1)
-        fun scaled(dp: Float) = (dp.dpToPx() * scale).roundToInt()
-
-        if (immersive) {
-            val padding = scaled(4f)
-            val cover = (height - scaled(6f)).coerceAtLeast(20.dpToPx())
-            val button = (height * .80f).roundToInt().coerceAtLeast(20.dpToPx())
-            val gap = scaled(4f)
-            capsuleCollapsedWidth = cover + padding * 2
-            capsuleExpandedWidth = capsuleCollapsedWidth + gap + button * 2 + gap
-            capsuleButtonSize = button
-            capsuleGap = gap
-            capsule.updateLayoutParams<FrameLayout.LayoutParams> {
-                this.width = capsuleExpandedWidth
-                this.height = height
-            }
-            capsule.setPadding(padding, 0, padding, 0)
-            binding.ivCapsuleCover.apply {
-                minimumWidth = 0
-                minimumHeight = 0
-                updateLayoutParams<LinearLayout.LayoutParams> {
-                    this.width = cover
-                    this.height = cover
-                }
-            }
-            barHeight = height
-            applyCapsuleExpansion()
+        val basePillsGapDp = if (showLeft && showPosition) {
+            (8f * baseScale).coerceAtLeast(6f)
         } else {
-            legacy.updateLayoutParams<FrameLayout.LayoutParams> {
-                this.width = FrameLayout.LayoutParams.MATCH_PARENT
-                this.height = height
-            }
-            val showPause = binding.ivPauseAloud.isVisible
-            // 宽度直接用用户设置的总宽度，只显示暂停按钮时控件是正圆
-            barWidth = if (showPause) height else width
-            barHeight = height
-            applyBarSize(barWidth, height)
-            binding.ivPauseAloud.apply {
-                minimumWidth = 0
-                minimumHeight = 0
-                updateLayoutParams { this.width = height; this.height = height }
-                val padding = scaled(12f)
-                setPadding(padding, padding, padding, padding)
-            }
-            // 外框两端对称留白 + 两个等权半区居中，使左右圆角到「图标+文字」的空白视觉一致；
-            // 只显示暂停按钮时控件是正圆，暂停按钮本身已占满宽度，左右留白会把图标整体推到圆心右侧
-            val inset = if (showPause) 0 else scaled(8f)
-            legacy.setPaddingRelative(inset, 0, inset, 0)
-            val compact = scale < .65f
-            listOf(binding.llBackToSpeech, binding.llReadFromHere).forEach {
-                it.minimumHeight = 0
-                it.gravity = android.view.Gravity.CENTER
-                it.updateLayoutParams { this.height = height }
-                val padding = scaled(2f)
-                it.setPaddingRelative(padding, 0, padding, 0)
-            }
-            listOf(binding.ivBackToSpeech, binding.ivReadFromHere).forEach {
-                it.isVisible = !compact
-                val icon = scaled(if (compact) 14f else 20f)
-                it.updateLayoutParams { this.width = icon; this.height = icon }
-            }
-            binding.vBarDivider.updateLayoutParams {
-                this.width = scaled(1f).coerceAtLeast(1)
-                this.height = scaled(18f)
-            }
-            listOf(binding.tvBackToSpeech, binding.tvReadFromHere).forEach { text ->
-                text.includeFontPadding = false
-                text.updateLayoutParams<LinearLayout.LayoutParams> {
-                    this.width = LinearLayout.LayoutParams.WRAP_CONTENT
-                    weight = 0f
-                    marginStart = if (compact) 0 else scaled(6f)
-                    this.height = height
-                }
-                // 固定按控件尺寸一次计算字号；反复配置 AutoSize 会在切换/重建时累积缩小字号。
-                TextViewCompat.setAutoSizeTextTypeWithDefaults(
-                    text, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE,
-                )
-                text.setTextSize(
-                    TypedValue.COMPLEX_UNIT_PX,
-                    ((if (compact) 19f else 14f) * scale *
-                        context.resources.displayMetrics.density).coerceAtLeast(1f),
-                )
-            }
+            0f
         }
-    }
-
-    private fun applyBarSize(width: Int, height: Int) {
-        bar.updateLayoutParams<FrameLayout.LayoutParams> {
-            this.width = width
-            this.height = height
+        val basePositionWidthDp = if (showPosition) requestedWidthDp else 0f
+        val baseTotalDp = basePositionWidthDp + baseCapsuleWidthDp + basePillsGapDp
+        val fit = if (baseTotalDp > 0f) {
+            (availableWidthPx / density / baseTotalDp).coerceAtMost(1f)
+        } else {
+            1f
         }
-        (bar.background as GradientDrawable).cornerRadius = height / 2f
-    }
-
-    private fun applyCapsuleExpansion() {
-        if (!immersiveMode) return
-        val progress = capsuleExpanded
-        val target = capsuleCollapsedWidth +
-            ((capsuleExpandedWidth - capsuleCollapsedWidth) * progress).roundToInt()
-        barWidth = target
-        applyBarSize(target, barHeight)
-        val buttonWidth = (capsuleButtonSize * progress).roundToInt().coerceAtLeast(1)
-        val gap = (capsuleGap * progress).roundToInt()
-        binding.ivCapsulePause.apply {
-            alpha = progress
-            isClickable = progress > .5f
-            updateLayoutParams<LinearLayout.LayoutParams> {
-                this.width = buttonWidth
-                this.height = capsuleButtonSize
-                marginStart = gap
-            }
-        }
-        binding.ivCapsuleStop.apply {
-            alpha = progress
-            isClickable = progress > .5f
-            updateLayoutParams<LinearLayout.LayoutParams> {
-                this.width = buttonWidth
-                this.height = capsuleButtonSize
-                marginStart = gap
-            }
-        }
-    }
-
-    private fun resetAutoCollapse() {
-        bar.removeCallbacks(autoCollapse)
-        if (BaseReadAloudService.immersiveListenActive) return
-        if (immersiveMode && bar.isVisible && !dragging) {
-            bar.postDelayed(autoCollapse, 3000L)
-        }
-    }
-
-    private fun animateCollapse(targetCollapsed: Boolean) {
-        if (!immersiveMode) return
-        collapsed = targetCollapsed
-        val end = if (targetCollapsed) 0f else 1f
-        collapseAnimator?.cancel()
-        collapseAnimator = ValueAnimator.ofFloat(capsuleExpanded, end).apply {
-            duration = 260L
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                if (!immersiveMode) return@addUpdateListener
-                capsuleExpanded = it.animatedValue as Float
-                applyCapsuleExpansion()
-                position()
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    // 已经收起成圆就停表，避免每几秒空跑一次从圆到圆的收起动画
-                    if (targetCollapsed) bar.removeCallbacks(autoCollapse) else resetAutoCollapse()
-                }
-            })
-            start()
-        }
-    }
-
-    fun onMovement(percentOfPage: Float) {
-        if (!BaseReadAloudService.isRun || ReadAloud.followReadAloudPosition || menuVisible || hidden ||
-            !prefs.getBoolean(PreferKey.readAloudControlsAutoHide, false) || percentOfPage <= 0f
-        ) return
-        movement += percentOfPage
-        if (movement >= prefs.getInt(PreferKey.readAloudControlsThreshold, 100).coerceIn(10, 500)) {
-            hidden = true
-            refresh()
-        }
-    }
-
-    fun reveal(resetPosition: Boolean = false) {
-        hidden = false
-        movement = 0f
-        if (resetPosition) prefs.edit().remove(PreferKey.readAloudControlsX)
-            .remove(PreferKey.readAloudControlsY).apply()
-        refresh()
-    }
-
-    private fun safeBounds(): FloatArray {
-        val insets = ViewCompat.getRootWindowInsets(parent)?.getInsets(
-            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+        val visualScale = baseScale * fit
+        val heightPx = (baseHeightDp * fit * density).roundToInt()
+            .coerceAtLeast(28.dpToPx())
+        val legacyWidthPx = (basePositionWidthDp * fit * density).roundToInt()
+        val capsuleWidthPx = (baseCapsuleWidthDp * fit * density).roundToInt()
+        val paddingPx = (basePaddingDp * fit * density).roundToInt()
+        val coverPx = (baseCoverDp * fit * density).roundToInt()
+            .coerceAtLeast(20.dpToPx())
+        val buttonPx = (baseButtonDp * fit * density).roundToInt()
+            .coerceAtLeast(20.dpToPx())
+        val capsuleGapPx = (baseCapsuleGapDp * fit * density).roundToInt()
+            .coerceAtLeast(2.dpToPx())
+        val foreground = ColorUtils.withAlpha(
+            context.getPrimaryTextColor(ColorUtils.isColorLight(context.bottomBackground)),
+            1f,
         )
-        val left = (insets?.left ?: 0).toFloat()
-        val top = (insets?.top ?: 0).toFloat()
-        return floatArrayOf(
-            left, top,
-            (parent.width - (insets?.right ?: 0) - bar.width).toFloat().coerceAtLeast(left),
-            (parent.height - (insets?.bottom ?: 0) - bar.height).toFloat().coerceAtLeast(top),
+
+        pillHeight = heightPx
+        capsuleWidth = capsuleWidthPx
+        positionWidth = legacyWidthPx
+
+        capsule.updateLayoutParams<FrameLayout.LayoutParams> {
+            width = capsuleWidthPx
+            height = heightPx
+        }
+        capsule.setPadding(
+            if (pauseOnly) 0 else paddingPx, 0,
+            if (pauseOnly) 0 else paddingPx, 0,
         )
+        stylePill(capsule, heightPx, foreground)
+
+        positionPill.updateLayoutParams<FrameLayout.LayoutParams> {
+            width = legacyWidthPx
+            height = heightPx
+        }
+        val inset = (8f * visualScale * density).roundToInt()
+        positionPill.setPaddingRelative(inset, 0, inset, 0)
+        stylePill(positionPill, heightPx, foreground)
+
+        binding.ivPlaybackCover.apply {
+            minimumWidth = 0
+            minimumHeight = 0
+            updateLayoutParams<LinearLayout.LayoutParams> {
+                width = coverPx
+                height = coverPx
+            }
+        }
+        binding.ivPauseAloud.apply {
+            val pauseSize = if (pauseOnly) heightPx else buttonPx
+            minimumWidth = 0
+            minimumHeight = 0
+            updateLayoutParams<LinearLayout.LayoutParams> {
+                width = pauseSize
+                height = pauseSize
+                marginStart = if (showImmersive) capsuleGapPx else 0
+            }
+            val padding = ((if (pauseOnly) 12f else 6f) * visualScale * density).roundToInt()
+            setPadding(padding, padding, padding, padding)
+            setColorFilter(foreground)
+        }
+        binding.ivStopAloud.apply {
+            minimumWidth = 0
+            minimumHeight = 0
+            updateLayoutParams<LinearLayout.LayoutParams> {
+                width = buttonPx
+                height = buttonPx
+                marginStart = capsuleGapPx
+            }
+            val padding = (7f * visualScale * density).roundToInt()
+            setPadding(padding, padding, padding, padding)
+            setColorFilter(foreground)
+        }
+
+        val compact = visualScale < .65f
+        val cellPadding = (2f * visualScale * density).roundToInt().coerceAtLeast(1)
+        listOf(binding.llBackToSpeech, binding.llReadFromHere).forEach {
+            it.minimumHeight = 0
+            it.gravity = Gravity.CENTER
+            it.updateLayoutParams<LinearLayout.LayoutParams> { height = heightPx }
+            it.setPaddingRelative(cellPadding, 0, cellPadding, 0)
+        }
+        val iconSize = ((if (compact) 14f else 20f) * visualScale * density)
+            .roundToInt()
+            .coerceAtLeast(12.dpToPx())
+        listOf(binding.ivBackToSpeech, binding.ivReadFromHere).forEach {
+            it.isVisible = !compact
+            it.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = iconSize
+                height = iconSize
+            }
+            it.setColorFilter(foreground)
+        }
+        binding.vPlaybackDivider.apply {
+            updateLayoutParams<LinearLayout.LayoutParams> {
+                width = (visualScale * density).roundToInt().coerceAtLeast(1)
+                height = (18f * visualScale * density).roundToInt()
+                    .coerceAtLeast(8.dpToPx())
+            }
+            setBackgroundColor(ColorUtils.withAlpha(foreground, .3f))
+        }
+        listOf(binding.tvBackToSpeech, binding.tvReadFromHere).forEach { text ->
+            text.includeFontPadding = false
+            text.gravity = Gravity.CENTER
+            text.updateLayoutParams<LinearLayout.LayoutParams> {
+                width = LinearLayout.LayoutParams.WRAP_CONTENT
+                weight = 0f
+                marginStart = if (compact) 0 else (6f * visualScale * density).roundToInt()
+                height = LinearLayout.LayoutParams.WRAP_CONTENT
+            }
+            TextViewCompat.setAutoSizeTextTypeWithDefaults(
+                text, TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE,
+            )
+            text.setTextSize(
+                TypedValue.COMPLEX_UNIT_PX,
+                ((if (compact) 19f else 14f) * visualScale * density).coerceAtLeast(1f),
+            )
+            text.setTextColor(foreground)
+        }
+    }
+
+    private fun stylePill(view: View, heightPx: Int, foreground: Int) {
+        val background = context.bottomBackground
+        val opacity = prefs.getInt(PreferKey.readAloudControlsOpacity, 90)
+            .coerceIn(0, 100) / 100f
+        (view.background?.mutate() as? GradientDrawable)?.apply {
+            setColor(ColorUtils.withAlpha(background, opacity))
+            setStroke(
+                1.dpToPx(),
+                ColorUtils.withAlpha(foreground, if (AppConfig.isEInkMode) 1f else .25f),
+            )
+            cornerRadius = heightPx / 2f
+        }
     }
 
     private fun position() {
         if (positionFrozen) return
-        if (bar.width == 0 || parent.height == 0 || dragging) return
-        val (left, top, right, bottom) = safeBounds()
-        val dock = prefs.getBoolean(PreferKey.readAloudControlsDock, false)
-        // Keep the last manually chosen position when dragging is disabled.
-        var x = prefs.getFloat(PreferKey.readAloudControlsX, .5f)
-        x = if (x.isFinite()) x.coerceIn(0f, 1f) else .5f
-        if (dock) x = if (x < .5f) 0f else 1f
-        val y = prefs.getFloat(PreferKey.readAloudControlsY, -1f)
-        bar.x = left + (right - left) * x
-        bar.y = if (y.isFinite() && y >= 0f) top + (bottom - top) * y.coerceIn(0f, 1f)
-        else (bottom - 24.dpToPx()).coerceAtLeast(top)
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun onTouch(view: View, event: MotionEvent): Boolean {
-        if (!prefs.getBoolean(PreferKey.readAloudControlsDrag, false)) {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) resetAutoCollapse()
-            return false
+        if (bar.width == 0 || parent.height == 0) return
+        val insets = ViewCompat.getRootWindowInsets(parent)?.getInsets(
+            WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+        )
+        val left = (insets?.left ?: 0).toFloat()
+        val right = (parent.width - (insets?.right ?: 0)).toFloat()
+        val minTop = (insets?.top ?: 0).toFloat()
+        val parentLocation = IntArray(2)
+        parent.getLocationOnScreen(parentLocation)
+        val menuTop = menuTopOnScreen()?.let { (it - parentLocation[1]).toFloat() }
+        if (menuTop == null) {
+            // 菜单尚未完成布局时先不显示，等菜单布局回调重新定位，避免闪到页面顶部
+            bar.alpha = 0f
+            return
         }
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.rawX
-                downY = event.rawY
-                initialX = bar.x
-                initialY = bar.y
-                dragging = false
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                val dx = event.rawX - downX
-                val dy = event.rawY - downY
-                val slop = ViewConfiguration.get(context).scaledTouchSlop
-                if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
-                    dragging = true
-                    MotionEvent.obtain(event).run {
-                        action = MotionEvent.ACTION_CANCEL
-                        view.onTouchEvent(this)
-                        recycle()
-                    }
-                }
-                if (dragging) {
-                    parent.requestDisallowInterceptTouchEvent(true)
-                    val (left, top, right, bottom) = safeBounds()
-                    bar.x = (initialX + dx).coerceIn(left, right)
-                    bar.y = (initialY + dy).coerceIn(top, bottom)
-                }
-            }
-
-            MotionEvent.ACTION_UP -> {
-                if (dragging) {
-                    val (left, top, right, bottom) = safeBounds()
-                    val x = (bar.x - left) / (right - left).coerceAtLeast(1f)
-                    val y = (bar.y - top) / (bottom - top).coerceAtLeast(1f)
-                    prefs.edit().putFloat(PreferKey.readAloudControlsX, x)
-                        .putFloat(PreferKey.readAloudControlsY, y).apply()
-                }
-                dragging = false
-                parent.requestDisallowInterceptTouchEvent(false)
-                position()
-                resetAutoCollapse()
-            }
-
-            MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                parent.requestDisallowInterceptTouchEvent(false)
-                position()
-                resetAutoCollapse()
-            }
+        val pillHeight = pillHeight.takeIf { it > 0 } ?: capsule.height
+        val top = (menuTop - MENU_GAP_DP.dpToPx() - pillHeight).coerceAtLeast(minTop)
+        val pillWidth = capsuleWidth.takeIf { it > 0 } ?: capsule.width
+        val positionPillWidth = positionWidth.takeIf { it > 0 } ?: positionPill.width
+        bar.alpha = 1f
+        capsule.translationX = left
+        capsule.translationY = top
+        positionPill.translationX = right - positionPillWidth
+        positionPill.translationY = top
+        if ((capsule.isVisible && pillWidth <= 0) ||
+            (positionPill.isVisible && positionPillWidth <= 0)
+        ) {
+            bar.post { if (!positionFrozen) position() }
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) resetAutoCollapse()
-        // Keep native click/long-click handling; the cancellation above suppresses both when dragged.
-        view.onTouchEvent(event)
-        return true
     }
 
-    fun save() = Bundle().apply { putBoolean("hidden", hidden); putFloat("movement", movement) }
+    fun onMovement(percentOfPage: Float) = Unit
 
-    fun restore(state: Bundle?) {
-        hidden = state?.getBoolean("hidden") ?: false
-        movement = state?.getFloat("movement") ?: 0f
-        running = BaseReadAloudService.isRun
-        wasFollowing = ReadAloud.followReadAloudPosition
+    fun reveal(resetPosition: Boolean = false) {
+        if (resetPosition) {
+            prefs.edit().remove(PreferKey.readAloudControlsX)
+                .remove(PreferKey.readAloudControlsY).apply()
+        }
+        refresh()
     }
+
+    fun save() = Bundle()
+
+    fun restore(state: Bundle?) = Unit
 
     /** 共享元素转场期间冻结封面旋转，转场结束后再恢复，避免与转场动画同时驱动角度。 */
     fun pauseRotationForTransition() {
@@ -664,61 +452,37 @@ class ReadAloudControls(
         capsuleRotation.setSuspended(true)
     }
 
-    private var coverReturnToken = 0
-
-    /** 返回前把胶囊一次展开到位：返回过渡一开始所有控件就在位，不补播展开动画。 */
+    /** 返回前把胶囊一次展开到位：返回过渡一开始所有控件就在位。 */
     fun prepareCapsuleForReturn() {
         transitionPending = false
-        if (!immersiveMode) return
-        collapseAnimator?.cancel()
-        collapseAnimator = null
-        collapsed = false
-        capsuleExpanded = 1f
-        applyCapsuleExpansion()
         position()
-        bar.removeCallbacks(autoCollapse)
     }
 
     /** 小封面圆心（相对 parent）：用不旋转的控件位置加封面布局坐标算，角度变化不影响圆心。 */
     private fun coverCenterOnScreen(): FloatArray {
-        val cover = binding.ivCapsuleCover
+        val cover = binding.ivPlaybackCover
         val parentPos = intArrayOf(0, 0)
         parent.getLocationOnScreen(parentPos)
-        val barPos = intArrayOf(0, 0)
-        bar.getLocationOnScreen(barPos)
+        val coverPos = intArrayOf(0, 0)
+        cover.getLocationOnScreen(coverPos)
         return floatArrayOf(
-            barPos[0] - parentPos[0] + cover.x + cover.width / 2f,
-            barPos[1] - parentPos[1] + cover.y + cover.height / 2f,
+            coverPos[0] - parentPos[0] + cover.width / 2f,
+            coverPos[1] - parentPos[1] + cover.height / 2f,
             cover.width.toFloat(),
             cover.height.toFloat(),
         )
     }
 
     /**
-     * 进入沉浸听书后（阅读页已被完全盖住）把胶囊展开到位：
-     * 返回时宽度与封面圆心保持这套值，共享元素采样的目标才等于落定位置。
+     * 进入沉浸听书后（阅读页已被完全盖住）让控件保持原位：
+     * 返回时共享元素采样的目标才等于落定位置。
      */
     fun ensureExpandedForImmersive() {
-        if (!immersiveMode) return
-        if (!collapsed && capsuleExpanded >= 1f) {
-            position()
-            return
-        }
-        val before = coverCenterOnScreen()
-        collapseAnimator?.cancel()
-        collapseAnimator = null
-        collapsed = false
-        capsuleExpanded = 1f
-        updateSize(true)
-        applyCapsuleExpansion()
-        // 展开会改宽度，按封面圆心对齐，保证返回时的落点就是进入时的圆心
-        val after = coverCenterOnScreen()
-        bar.x += before[0] - after[0]
-        bar.y += before[1] - after[1]
+        position()
     }
 
     /**
-     * 过渡已结束（共享元素回调或兜底超时）：解冻、对齐一次并开始收起计时，
+     * 过渡已结束（共享元素回调或兜底超时）：解冻、对齐一次，
      * 然后立刻按当前角度续转，转速与原来一致。
      */
     fun onReturnSettled() {
@@ -728,44 +492,22 @@ class ReadAloudControls(
         // 反过来的话重排那一两帧角度是静止的，看起来就是停一下才开始转
         resumeRotation()
         position()
-        if (immersiveMode) scheduleAutoCollapseAfterReturn()
     }
 
     /**
-     * 从沉浸听书返回正文：控件立刻展开到位（不播展开动画），这里只冻结位置。
-     * 复旋与收起计时统一由落定（[onReturnSettled]）负责——它由过渡结束回调或兜底触发，
+     * 从沉浸听书返回正文：控件立刻展开到位，这里只冻结位置。
+     * 复旋统一由落定（[onReturnSettled]）负责——它由过渡结束回调或兜底触发，
      * 不用固定时长去猜过渡什么时候走完。
      */
     fun onReturnFromImmersive() {
         transitionPending = false
-        if (!immersiveMode) {
-            resumeRotation()
-            return
-        }
         prepareCapsuleForReturn()
         // 过渡期间不再重排：位置由过渡开始时的采样决定，中途变化会"多走一点再弹回"
         positionFrozen = true
-        bar.removeCallbacks(autoCollapse)
-    }
-
-    /** 过渡结束立即开始自动收起计时。 */
-    private fun startAutoCollapseCountdown() {
-        bar.removeCallbacks(autoCollapse)
-        if (!immersiveMode || !bar.isVisible || dragging) return
-        if (BaseReadAloudService.immersiveListenActive) return
-        bar.postDelayed(autoCollapse, 3000L)
-    }
-
-    /** 返回落定后的计时：已确认回到正文前台，不再受沉浸标记影响。 */
-    private fun scheduleAutoCollapseAfterReturn() {
-        bar.removeCallbacks(autoCollapse)
-        if (immersiveMode && bar.isVisible && !dragging) {
-            bar.postDelayed(autoCollapse, 3000L)
-        }
     }
 
     /**
-     * 从菜单入口进入沉浸页没有进入共享元素；若返回时沉浸胶囊可见，
+     * 从菜单入口进入沉浸页没有进入共享元素；若返回时封面可见，
      * 用临时圆形封面把大封面缩放移动回小封面，补足退出过渡。
      */
     fun animateCoverReturn(bounds: IntArray, angle: Float) {
@@ -776,9 +518,8 @@ class ReadAloudControls(
             return
         }
         val token = ++coverReturnToken
-        // Expanding the capsule requests layout. Use the final position after layout.
         bar.doOnPreDraw {
-            if (token == coverReturnToken && immersiveMode && bar.isShown) {
+            if (token == coverReturnToken && bar.isShown) {
                 startCoverReturn(bounds, angle)
             } else if (token == coverReturnToken) {
                 onReturnSettled()
@@ -787,7 +528,7 @@ class ReadAloudControls(
     }
 
     private fun startCoverReturn(bounds: IntArray, angle: Float) {
-        val cover = binding.ivCapsuleCover
+        val cover = binding.ivPlaybackCover
         if (!cover.isShown || cover.width <= 0 || cover.height <= 0) {
             onReturnSettled()
             return
@@ -819,13 +560,9 @@ class ReadAloudControls(
         val overlay = parent.overlay
         overlay.add(ghost)
         cover.alpha = 0f
-        // 整条控件保持可见：圆封面向下缩回时按钮已经在位，不再最后才淡入
         // 缩回动画期间只锁定小封面角度，不打开跟随：ghost 的角度由退出时一次性带入，
         // 全程固定不再变，不需要每帧去追沉浸页的角度
         capsuleRotation.setSuspended(true)
-        // 小封面此刻已不可见：先把它的角度搬成大封面退出时的角度，
-        // 之后 ghost 全程保持这个角度、落点也不再改角度，
-        // 落点那一帧就不会再出现"角度回去一点又转回来"
         setCoverRotationAngle(angle)
         // 只改 ghost 自己的尺寸与位置（它是 overlay 里的独立 View，不参与正文排版）：
         // 若用 scale 缩放，2dp 描边会一起缩到 0.15dp，等于途中就没了
@@ -843,10 +580,6 @@ class ReadAloudControls(
                 if (ghost.width != side) ghost.layout(0, 0, side, side)
                 ghost.x = startCenterX + (endCenterX - startCenterX) * t - size / 2f
                 ghost.y = startCenterY + (endCenterY - startCenterY) * t - size / 2f
-                // 只转圆内图像：View 旋转会改包围盒，缩回末段看着就是"跳一下"
-                // 角度全程固定在开头设好的 angle，中途与落点都不再改，
-                // 两个圆的角度天然相等，就不会有方向倒转的回摆
-                // 描边前半程不动，后半程平滑淡到 0，落点那一帧正好没有描边
                 ghost.borderAlpha = coverBorderFadeAlpha(t)
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -854,7 +587,7 @@ class ReadAloudControls(
                     overlay.remove(ghost)
                     cover.alpha = 1f
                     returnCoverAnimator = null
-                    // 缩回到位即视为落定：解冻位置、对齐一次并开始收起计时
+                    // 缩回到位即视为落定：解冻位置、对齐一次
                     onReturnSettled()
                 }
             })
@@ -867,24 +600,23 @@ class ReadAloudControls(
         prefs.unregisterOnSharedPreferenceChangeListener(this)
         bar.removeOnLayoutChangeListener(layoutListener)
         parent.removeOnLayoutChangeListener(layoutListener)
-        bar.removeCallbacks(autoCollapse)
         bar.removeCallbacks(followImmersiveAngle)
-        modeAnimator?.cancel()
-        collapseAnimator?.cancel()
         returnCoverAnimator?.cancel()
         capsuleRotation.dispose()
     }
 }
 
-/** 控件宽度与高度的比例：宽度变化时高度等比跟随，避免长条被拉扁。 */
-/** 首版长条宽度相对用户设置值的收窄系数，和下面的除数一起决定控件外形。 */
-private const val BAR_LEGACY_SHRINK = .74f
+/** 悬浮胶囊与朗读菜单顶边之间的间距。 */
+private const val MENU_GAP_DP = 8f
+
+/** 朗读播放控件宽度相对用户设置值的收窄系数，和除数一起决定控件外形比例。 */
+internal const val BAR_LEGACY_SHRINK = .74f
 /** 首版高度取「用户宽度 ÷ 6」，配合收窄系数即 4.44 : 1 的外形。 */
-private const val BAR_LEGACY_DIVISOR = 6f
-/** 最小宽度：再窄的话按比例算出的高度放不下胶囊里 20dp 的封面与按钮。 */
-private const val MIN_BAR_WIDTH = 120
-/** 默认宽度取首版的实际控件宽度（288 × 0.74 ≈ 213dp），不把长条一路撑到 288dp。 */
-private const val DEFAULT_BAR_WIDTH = 213
+internal const val BAR_LEGACY_DIVISOR = 6f
+/** 最小宽度。 */
+internal const val MIN_BAR_WIDTH = 120
+/** 默认宽度取首版的实际控件宽度（288 × 0.74 ≈ 213dp）。 */
+internal const val DEFAULT_BAR_WIDTH = 213
 
 internal fun readAloudControlWidth(prefs: SharedPreferences): Int = prefs.getInt(
     PreferKey.readAloudControlsWidth,

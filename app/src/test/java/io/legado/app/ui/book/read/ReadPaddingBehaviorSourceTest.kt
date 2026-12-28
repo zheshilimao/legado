@@ -60,13 +60,49 @@ class ReadPaddingBehaviorSourceTest {
     }
 
     @Test
-    fun `padding panel is centered without covering the page footer`() {
+    fun `padding panel reuses the standard alert dialog style`() {
         val source = paddingDialogSource()
+        val layout = projectFile("src/main/res/layout/dialog_read_padding.xml")
+            .readText()
+            .normalizeLines()
 
-        assertTrue(source.contains("gravity = Gravity.CENTER"))
+        assertTrue(source.contains("class PaddingConfigDialog : DialogFragment()"))
+        assertTrue(source.contains("AlertDialog.Builder(requireContext())"))
+        assertTrue(source.contains(".setTitle(R.string.padding)"))
+        assertTrue(source.contains("dialog.setView(binding.root)"))
+        assertTrue(source.contains("dialog.applyTint()"))
+        assertTrue(source.contains("if (AppConfig.isEInkMode)"))
+        assertTrue(source.contains("R.drawable.bg_eink_border_dialog"))
+        assertTrue(source.contains("attr.dimAmount = 0f"))
+        assertFalse(source.contains("gravity = Gravity.CENTER"))
         assertFalse(source.contains("gravity = Gravity.BOTTOM"))
-        assertTrue(source.contains("setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)"))
-        assertTrue(source.contains("cornerRadius = radius"))
+        assertFalse(source.contains("setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)"))
+        assertFalse(source.contains("cornerRadius = radius"))
+        assertTrue(source.contains("requireContext().accentColor"))
+        assertTrue(source.contains("ColorUtils.isColorLight(accentColor)"))
+        assertTrue(source.contains("cornerRadius = 2.dpToPx().toFloat()"))
+        assertTrue(source.contains("setStroke(2.dpToPx(), if (selected) accentColor else textColor)"))
+        assertTrue(layout.contains("android:paddingTop=\"8dp\""))
+        assertFalse(layout.contains("tv_padding_title"))
+    }
+
+    @Test
+    fun `padding panel opens over the style menu and stays compact`() {
+        val styleSource = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/ReadStyleDialog.kt"
+        ).readText().normalizeLines()
+        val paddingClick = styleSource.substringAfter("tvPadding.setOnClickListener")
+            .substringBefore("tvTip.setOnClickListener")
+        assertTrue(paddingClick.contains("callBack?.showPaddingConfig()"))
+        assertFalse(paddingClick.contains("dismiss"))
+
+        val source = paddingDialogSource()
+        assertFalse(source.contains("Gravity.TOP"))
+        assertFalse(source.contains("y = 16.dpToPx()"))
+        assertTrue(source.contains("dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)"))
+        assertTrue(source.contains("340.dpToPx()"))
+        assertTrue(source.contains("0.42f"))
+        assertTrue(source.contains("if (rootView.height > maxContentHeight)"))
     }
 
     private fun paddingDialogSource(): String = projectFile(

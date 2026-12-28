@@ -8,34 +8,33 @@ import java.io.File
 class UpdateDialogLifecycleTest {
 
     @Test
-    fun `update callbacks skip dialogs after fragment state is saved`() {
-        val main = functionBody(
-            "src/main/java/io/legado/app/ui/main/MainActivity.kt",
-            "private suspend fun upVersion()",
-            "private suspend fun setLocalPassword()"
-        )
+    fun `startup and manual update callbacks skip dialogs after state is saved`() {
+        val main = projectFile(
+            "src/main/java/io/legado/app/ui/main/MainActivity.kt"
+        ).readText()
         val shared = projectFile(
             "src/main/java/io/legado/app/ui/about/CheckAppUpdate.kt"
         ).readText()
 
-        assertGuardBeforeDialog(main, "supportFragmentManager.isStateSaved")
+        assertTrue(main.contains("AppUpdate.gitHubUpdate.check"))
+        assertTrue(main.contains("if (supportFragmentManager.isStateSaved) return@onSuccess"))
+        assertTrue(main.contains("UpdateDialog("))
         assertGuardBeforeDialog(shared, "isAdded && !childFragmentManager.isStateSaved")
     }
 
     @Test
-    fun `manual update entries are defined in About`() {
+    fun `manual update entries are available in About`() {
         val about = projectFile("src/main/java/io/legado/app/ui/about/AboutFragment.kt").readText()
         val my = projectFile("src/main/java/io/legado/app/ui/main/my/MyFragment.kt").readText()
         val aboutPreferences = projectFile("src/main/res/xml/about.xml").readText()
         val myPreferences = projectFile("src/main/res/xml/pref_main.xml").readText()
 
-        assertTrue(about.contains("\"check_update\" -> checkAppUpdate()"))
-        assertTrue(about.contains("\"check_beta_update\" -> checkAppUpdate(beta = true)"))
         assertFalse(my.contains("checkAppUpdate("))
-        for (key in listOf("check_update", "check_beta_update")) {
-            assertTrue(aboutPreferences.contains("android:key=\"$key\""))
-            assertFalse(myPreferences.contains("android:key=\"$key\""))
-        }
+        assertTrue(about.contains("\"check_update\" ->"))
+        assertTrue(aboutPreferences.contains("android:key=\"check_update\""))
+        assertFalse(myPreferences.contains("android:key=\"check_update\""))
+        assertFalse(about.contains("\"check_beta_update\" ->"))
+        assertFalse(aboutPreferences.contains("android:key=\"check_beta_update\""))
     }
 
     @Test
@@ -131,10 +130,6 @@ class UpdateDialogLifecycleTest {
 
     private fun assertGuardBeforeDialog(source: String, guard: String) {
         assertTrue(source.indexOf(guard) in 0 until source.indexOf("UpdateDialog(it)"))
-    }
-
-    private fun functionBody(path: String, start: String, end: String): String {
-        return projectFile(path).readText().substringAfter(start).substringBefore(end)
     }
 
     private fun projectFile(pathInApp: String): File {

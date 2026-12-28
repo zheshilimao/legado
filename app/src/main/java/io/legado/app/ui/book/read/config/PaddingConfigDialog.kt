@@ -1,37 +1,42 @@
 package io.legado.app.ui.book.read.config
 
 import android.animation.ValueAnimator
+import android.app.Dialog
 import android.content.DialogInterface
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.TooltipCompat
+import androidx.fragment.app.DialogFragment
 import io.legado.app.R
-import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.EventBus
 import io.legado.app.databinding.DialogReadPaddingBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.lib.dialogs.alert
-import io.legado.app.lib.theme.bottomBackground
+import io.legado.app.lib.theme.ThemeUtils
+import io.legado.app.lib.theme.accentColor
+import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.utils.ColorUtils
+import io.legado.app.utils.applyTint
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.setLayout
 import io.legado.app.utils.throttle
-import io.legado.app.utils.viewbindingdelegate.viewBinding
 
-class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
+class PaddingConfigDialog : DialogFragment() {
 
-    private val binding by viewBinding(DialogReadPaddingBinding::bind)
+    private var _binding: DialogReadPaddingBinding? = null
+    private val binding: DialogReadPaddingBinding
+        get() = checkNotNull(_binding) { "PaddingConfigDialog content view is not attached" }
     private val defaultConfig = ReadBookConfig.Config()
     private var curRegion = Region.BODY
     private var trackingRegion: Region? = null
@@ -63,24 +68,44 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
         val linkTopBottom: Boolean,
     )
 
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(android.R.color.transparent)
-            decorView.setPadding(0, 0, 0, 0)
-            attributes = attributes.apply {
-                dimAmount = 0.0f
-                gravity = Gravity.CENTER
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val dialog = AlertDialog.Builder(requireContext())
+            .setTitle(R.string.padding)
+            .create()
+        val binding = DialogReadPaddingBinding.inflate(LayoutInflater.from(dialog.context))
+        _binding = binding
+        dialog.setView(binding.root)
+        dialog.applyTint()
+        if (AppConfig.isEInkMode) {
+            dialog.window?.run {
+                val attr = attributes
+                attr.dimAmount = 0f
+                attr.windowAnimations = 0
+                attributes = attr
+                setBackgroundDrawableResource(R.drawable.bg_eink_border_dialog)
             }
         }
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        (activity as ReadBookActivity).bottomDialog++
+        initView(dialog)
+        bindRegion(Region.BODY)
+        return dialog
     }
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        (activity as ReadBookActivity).bottomDialog++
-        initView()
-        bindRegion(Region.BODY)
+    override fun onStart() {
+        super.onStart()
+        val dialog = dialog ?: return
+        val metrics = resources.displayMetrics
+        val width = minOf(metrics.widthPixels - 32.dpToPx(), 340.dpToPx())
+        val maxContentHeight = minOf((metrics.heightPixels * 0.42f).toInt(), 340.dpToPx())
+        dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val rootView = binding.root
+        rootView.post {
+            if (rootView.height > maxContentHeight) {
+                rootView.layoutParams = rootView.layoutParams.apply {
+                    height = maxContentHeight
+                }
+            }
+        }
     }
 
     override fun onDestroyView() {
@@ -92,6 +117,11 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
         super.onDestroyView()
     }
 
+    override fun onDestroy() {
+        _binding = null
+        super.onDestroy()
+    }
+
     override fun onDismiss(dialog: DialogInterface) {
         finishPendingBodyEdit()
         ReadBookConfig.save()
@@ -99,14 +129,14 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
         super.onDismiss(dialog)
     }
 
-    private fun initView() = binding.run {
-        bgColor = requireContext().bottomBackground
-        textColor = requireContext().getPrimaryTextColor(ColorUtils.isColorLight(bgColor))
-        val radius = 8.dpToPx().toFloat()
-        rootView.background = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(bgColor)
-        }
+    private fun initView(dialog: AlertDialog) = binding.run {
+        val dialogContext = dialog.context
+        bgColor = requireContext().backgroundColor
+        textColor = ThemeUtils.resolveColor(
+            dialogContext,
+            android.R.attr.textColorPrimary,
+            requireContext().getPrimaryTextColor(ColorUtils.isColorLight(bgColor)),
+        )
         swLockLr.setTextColor(textColor)
         swLockTb.setTextColor(textColor)
         swShowLine.setTextColor(textColor)
@@ -183,6 +213,8 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
     }
 
     private fun upRegionStyles() = binding.run {
+        val accentColor = requireContext().accentColor
+        val selectedTextColor = if (ColorUtils.isColorLight(accentColor)) Color.BLACK else Color.WHITE
         mapOf(
             Region.HEADER to btnRegionHeader,
             Region.BODY to btnRegionBody,
@@ -190,9 +222,9 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
         ).forEach { (region, button) ->
             val selected = region == curRegion
             button.isSelected = selected
-            button.setTextColor(if (selected) bgColor else textColor)
+            button.setTextColor(if (selected) selectedTextColor else textColor)
             button.backgroundTintList = null
-            button.background = regionBackground(selected)
+            button.background = regionBackground(selected, accentColor)
         }
     }
 
@@ -234,10 +266,10 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
         ivReset.setPadding(padding, padding, padding, padding)
     }
 
-    private fun regionBackground(selected: Boolean) = GradientDrawable().apply {
-        cornerRadius = 8.dpToPx().toFloat()
-        setColor(if (selected) textColor else Color.TRANSPARENT)
-        setStroke(1.dpToPx(), textColor)
+    private fun regionBackground(selected: Boolean, accentColor: Int) = GradientDrawable().apply {
+        cornerRadius = 2.dpToPx().toFloat()
+        setColor(if (selected) accentColor else Color.TRANSPARENT)
+        setStroke(2.dpToPx(), if (selected) accentColor else textColor)
     }
 
     private fun startTracking() {
@@ -362,6 +394,11 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
     private fun ghostWindow(ghost: Boolean) {
         val window = dialog?.window ?: return
         alphaAnimator?.cancel()
+        if (ghost) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        }
         alphaAnimator = ValueAnimator.ofFloat(window.attributes.alpha, if (ghost) 0.25f else 1f)
             .apply {
                 duration = 120
@@ -376,6 +413,7 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
 
     private fun restoreWindowAlpha() {
         dialog?.window?.let { window ->
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.attributes = window.attributes.apply { alpha = 1f }
         }
     }

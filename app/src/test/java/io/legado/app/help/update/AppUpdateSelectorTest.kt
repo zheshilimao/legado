@@ -363,10 +363,10 @@ class AppUpdateSelectorTest {
             val file = "legado_app_${version}_$suffix.apk"
             assertFalse(update.isBeta)
             assertEquals(file, update.fileName)
-            assertEquals("https://cdn.mgz.la/app/$file", update.downloadUrl)
-            assertEquals("https://cdn.gigu.edu.kg/app/$file", update.mirrorDownloadUrl)
-            assertEquals("https://cdn.cgu.edu.kg/app/$file", update.alternateMirrorDownloadUrl)
-            assertEquals("https://example.com/$file", update.backupDownloadUrl)
+            assertEquals("https://example.com/$file", update.downloadUrl)
+            assertNull(update.backupDownloadUrl)
+            assertNull(update.mirrorDownloadUrl)
+            assertNull(update.alternateMirrorDownloadUrl)
         }
 
         checkPackage(AppVariant.BETA_RELEASE, "arm64-v8a", "release")
@@ -376,8 +376,8 @@ class AppUpdateSelectorTest {
     }
 
     @Test
-    fun historicalSanitizedPackagesUseOnlyGithub() {
-        val release = release("legado_app_3.26.0713082212_._release.apk")
+    fun updatesUseOurGithubReleaseAssetDirectly() {
+        val release = release("legado_app_3.26122721_release.apk")
         val update = release.toUpdateInfo()
 
         assertFalse(update.isBeta)
@@ -388,10 +388,15 @@ class AppUpdateSelectorTest {
     }
 
     @Test
-    fun duplicatePrimaryUrlIsNotOfferedAsBackup() {
-        val name = "legado_app_3.26122721_release.apk"
-        val release = release(name).copy(downloadUrl = "https://cdn.mgz.la/app/$name")
-        assertNull(release.toUpdateInfo().backupDownloadUrl)
+    fun updateSourcePointsToOurRepository() {
+        val source = java.io.File(
+            "src/main/java/io/legado/app/help/update/AppUpdateGitHub.kt"
+        ).takeIf { it.isFile }
+            ?.readText()
+            ?: java.io.File("app/src/main/java/io/legado/app/help/update/AppUpdateGitHub.kt").readText()
+
+        assertTrue(source.contains("zheshilimao/legado"))
+        assertFalse(source.contains("LegadoTeam/legado"))
     }
 
     @Test

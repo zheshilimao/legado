@@ -119,7 +119,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
             when (key) {
                 PreferKey.readBodyToLh -> activity?.recreate()
                 PreferKey.hideStatusBar -> {
-                    ReadBookConfig.hideStatusBar = getPrefBoolean(PreferKey.hideStatusBar)
+                    ReadBookConfig.hideStatusBar = getPrefBoolean(PreferKey.hideStatusBar, true)
                     postEvent(EventBus.UP_CONFIG, arrayListOf(0, 2))
                 }
 

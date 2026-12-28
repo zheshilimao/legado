@@ -135,6 +135,31 @@ internal fun normalizeUnderlineConfigs(
     }
 }
 
+internal fun ensureFangqidianBuiltInLayout(
+    configs: MutableList<ReadBookConfig.Config>,
+    defaults: List<ReadBookConfig.Config>,
+): Boolean {
+    if (configs.isEmpty()) return false
+    if (configs.any { it.name == "仿起点" }) return false
+    val fangqidian = defaults.firstOrNull { it.name == "仿起点" } ?: return false
+    configs.add(0, fangqidian.copy())
+    val wechatIndex = configs.indexOfFirst { it.name == "微信读书" }
+    if (wechatIndex < 0) {
+        defaults.firstOrNull { it.name == "微信读书" }?.let { configs.add(1, it.copy()) }
+    } else if (wechatIndex > 1) {
+        val wechat = configs.removeAt(wechatIndex)
+        configs.add(1, wechat)
+    }
+    return true
+}
+
+private fun migrateLayoutSelectionPref(key: String) {
+    // Index 0 (the old default 微信读书) becomes the new default 仿起点;
+    // other selections keep pointing at the same layout after the prepend.
+    val old = appCtx.getPrefInt(key, -1)
+    if (old > 0) appCtx.putPrefInt(key, old + 1)
+}
+
 /**
  * 阅读界面配置
  */
@@ -243,6 +268,7 @@ object ReadBookConfig {
         underlineConfigInitialized = false
         normalizedUnderlineConfigRefs = emptyList()
         normalizedShareConfig = null
+        val migrateLayout = LocalConfig.needUpReadConfigLayout
         val configFile = File(configFilePath)
         var configs: List<Config>? = null
         if (configFile.exists()) {
@@ -253,9 +279,26 @@ object ReadBookConfig {
                 AppLog.put("读取排版配置文件出错", e)
             }
         }
+        var migratedLayoutSaved = false
+        val loadedConfigs = configs
+        if (migrateLayout && loadedConfigs != null) {
+            val migrated = loadedConfigs.toMutableList()
+            if (ensureFangqidianBuiltInLayout(migrated, DefaultData.readConfigs)) {
+                migrateLayoutSelectionPref(PreferKey.readStyleSelect)
+                migrateLayoutSelectionPref(PreferKey.comicStyleSelect)
+                configs = migrated
+                migratedLayoutSaved = true
+            }
+        }
         (configs ?: DefaultData.readConfigs).let {
             configList.clear()
             configList.addAll(it)
+        }
+        if (migratedLayoutSaved) {
+            GSON.toJson(configList).let {
+                FileUtils.delete(configFilePath)
+                FileUtils.createFileIfNotExist(configFilePath).writeText(it)
+            }
         }
         if (previous.isNotEmpty() && previous != configList) ResourceThemeGeneration.changed()
     }
@@ -275,7 +318,10 @@ object ReadBookConfig {
                 e.printOnDebug()
             }
         }
-        shareConfig = c ?: configList.getOrNull(5) ?: Config()
+        shareConfig = c
+            ?: configList.firstOrNull { it.name == "预设5" }
+            ?: configList.getOrNull(5)
+            ?: Config()
         if (previous != null && previous != shareConfig) ResourceThemeGeneration.changed()
         if (normalizeUnderline) normalizeUnderlineConfig()
     }
@@ -438,7 +484,7 @@ object ReadBookConfig {
     /**
      * 段首标点悬挂
      */
-    val hangingPunctuation get() = appCtx.getPrefBoolean(PreferKey.hangingPunctuation, false)
+    val hangingPunctuation get() = appCtx.getPrefBoolean(PreferKey.hangingPunctuation, true)
 
     /**
      * 标点挤压
@@ -448,7 +494,7 @@ object ReadBookConfig {
             appCtx.getPrefString(PreferKey.punctuationCompress)
         )
 
-    var hideStatusBar = appCtx.getPrefBoolean(PreferKey.hideStatusBar)
+    var hideStatusBar = appCtx.getPrefBoolean(PreferKey.hideStatusBar, true)
     var hideNavigationBar = appCtx.getPrefBoolean(PreferKey.hideNavigationBar)
     var useZhLayout = appCtx.getPrefBoolean(PreferKey.useZhLayout)
 

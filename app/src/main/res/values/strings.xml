@@ -85,6 +85,10 @@
     <string name="book_source">Book sources</string>
     <string name="book_source_manage">Sources management</string>
     <string name="book_source_manage_desc">Create/Import/Edit/Manage Book sources</string>
+    <string name="my_general">General</string>
+    <string name="my_function_settings">Function settings</string>
+    <string name="rule_manage">Rule management</string>
+    <string name="rule_manage_desc">Manage TXT directory rules, replacement rules and dictionary rules</string>
     <string name="setting">Settings</string>
     <string name="theme_setting">Theme settings</string>
     <string name="theme_setting_s">Some settings related to interface or color</string>
@@ -113,15 +117,6 @@
     <string name="retry">Retry</string>
     <string name="web_service">Web service</string>
     <string name="web_service_desc">Web edit source and read book</string>
-    <string name="mcp_service">MCP service</string>
-    <string name="mcp_service_desc">Source development tools</string>
-    <string name="web_service_auto_start">Auto-start Web service</string>
-    <string name="mcp_service_auto_start">Auto-start MCP service</string>
-    <string name="service_auto_start_summary">Start when you open the app on this device. If you stop the service, it stays off until the app restarts.</string>
-    <string name="service_auto_start_failed">Could not start %s automatically</string>
-    <string name="mcp_service_token_required">Configure the Web and MCP access token before starting MCP</string>
-    <string name="mcp_service_token_invalid">MCP access token is missing or incorrect</string>
-    <string name="mcp_service_start_failed">MCP service failed to start</string>
     <string name="web_edit_source">Edit book sources on the web</string>
     <string name="offline_cache">Offline cache</string>
     <string name="offline_cache_t">Offline cache</string>
@@ -131,7 +126,7 @@
         \u3000\u3000 This is an open source reading software newly developed by Kotlin, welcome to join us.
     </string>
     <string name="app_share_description">
-        Legado (YueDu 3.0) download link：\n https://github.com/LegadoTeam/legado/releases
+        Legado (YueDu 3.0) download link：\n https://github.com/zheshilimao/legado
     </string>
     <string name="version_name">Version %s</string>
     <string name="pt_background_verification">Background-verification</string>
@@ -319,16 +314,6 @@
     <string name="welcome">Welcome page</string>
     <string name="download_start">Download start</string>
     <string name="download_cancel">Download cancel</string>
-    <string name="download_live_downloading">%1$d%%</string>
-    <string name="download_live_waiting">Downloading</string>
-    <string name="download_live_completed">Completed</string>
-    <string name="download_live_update_completed">Install</string>
-    <string name="download_live_canceled">Canceled</string>
-    <string name="download_live_failed">Download failed</string>
-    <string name="web_service_live_started">Web service started</string>
-    <string name="web_service_live_stopped">Web service stopped</string>
-    <string name="mcp_service_live_started">MCP service started</string>
-    <string name="mcp_service_live_stopped">MCP service stopped</string>
     <string name="no_download">No download</string>
     <string name="download_count">Downloaded %1$d/%2$d</string>
     <string name="import_select_book">Import selected book(s)</string>
@@ -381,6 +366,7 @@
     <string name="group_zg">Awaiting</string>
     <string name="group_yf">Awaiting more</string>
     <string name="bookmark">Bookmarks</string>
+    <string name="bookmark_manage">Bookmark management</string>
     <string name="bookmark_add">Add to Bookmarks</string>
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
@@ -750,27 +736,8 @@
     <string name="e_ink_mode">E-Ink mode</string>
     <string name="e_ink_mode_detail">Remove animations and optimize the experience of using E-paper books</string>
     <string name="web_menu">Web service</string>
-    <string name="web_port_title">Web port</string>
-    <string name="web_port_summary">Current port %s</string>
-    <string name="mcp_port_title">MCP port</string>
-    <string name="mcp_port_summary">Current port %s</string>
-    <string name="js_source_api_token_required_title">Require access token</string>
-    <string name="js_source_api_token_required_summary">Protects MCP. When unified Web sign-in is off, this also protects selected Web APIs such as book source editing.</string>
     <string name="web_lan_access">Allow Web access on the LAN</string>
-    <string name="web_lan_summary">On by default when the Web service runs. Others on the same Wi-Fi or Ethernet network can view your bookshelf unless you enable unified Web sign-in. HTTP sends data in plain text. Use only trusted networks.</string>
-    <string name="web_auth_enabled">Unified Web sign-in</string>
-    <string name="web_auth_summary">Off by default. Enable to require sign-in or a token for Web pages and APIs. Copy the current access token below to sign in.</string>
-    <string name="web_session_minutes">Web session duration (minutes)</string>
-    <string name="web_session_summary">%s minutes. Changing this restarts Web and signs out all browsers.</string>
-    <string name="js_source_api_token_title">Manual access token</string>
-    <string name="js_source_api_token_summary">Leave empty to generate and rotate a new token on every service start; filling it disables rotation</string>
-    <string name="js_source_api_token_configured">Set manually; rotation disabled</string>
-    <string name="web_token_mirror_title">Mirror token to external storage</string>
-    <string name="web_token_mirror_summary">Write the auto-generated token to Android/data/&lt;pkg&gt;/files/api_token.txt in plain text for adb; disabling deletes the file; manual tokens are never written</string>
-    <string name="js_source_api_token_copy_title">Current access token</string>
-    <string name="js_source_api_token_copy_summary">Tap to copy the current token</string>
-    <string name="js_source_api_token_copied">Access token copied</string>
-    <string name="js_source_api_token_save_failed">Failed to save access token</string>
+    <string name="web_lan_summary">On by default when the Web service runs. Others on the same Wi-Fi or Ethernet network can view your bookshelf. HTTP sends data in plain text. Use only trusted networks.</string>
     <string name="qr_share">QR code sharing</string>
     <string name="str_share">Strings sharing</string>
     <string name="wifi_share">Wifi sharing</string>
@@ -796,6 +763,8 @@
     <string name="timer_m">%d min</string>
     <string name="brightness_auto">Auto-Brightness %s</string>
     <string name="read_aloud_by_page">Speak by pages</string>
+    <string name="read_aloud_context">Link context</string>
+    <string name="read_aloud_context_summary">Only applies to built-in MiMo TTS: send previous and next paragraphs for a more coherent tone, but the model may add extra drama</string>
     <string name="read_aloud_follow_manual_page">Follow manual page turns</string>
     <string name="read_aloud_follow_manual_page_summary">Restart speaking from the newly displayed page after a manual page turn; when disabled, speaking continues from its original position</string>
     <string name="speak_engine">Speak Engine</string>
@@ -1485,8 +1454,6 @@
     <string name="privacy_policy">User Privacy and Agreement</string>
     <string name="agree">Agree</string>
     <string name="refuse">Refuse</string>
-    <string name="file_manage">File management</string>
-    <string name="file_manage_summary">Managing files in the application\'s private folder</string>
     <string name="create_folder">Create Folder</string>
     <string name="allow_drop_down_refresh">Allow drop-down refresh</string>
     <string name="only_update_read">仅更新已读完</string>
@@ -1731,7 +1698,6 @@
     <string name="is_system_tts_no_export">无法导出系统tts</string>
     <string name="no_tts_to_share">No engine to share</string>
     <string name="click_image_way">点击图片方式</string>
-    <string name="auto_update_summary">每天自动检查软件是否更新</string>
     <string name="shibboleth">口令</string>
     <string name="shibboleth_expired">口令已过期</string>
     <string name="shibboleth_invalid">口令格式不正确</string>
@@ -1810,47 +1776,10 @@
     <string name="bottom_bar_skin_import">Import Skin</string>
     <string name="bottom_bar_skin_invalid">Invalid skin file</string>
     <string name="bottom_bar_skin_delete_confirm">Delete this skin?</string>
-    <string name="auto_task_manage">Automatic tasks</string>
-    <string name="auto_task_manage_desc">Manage scheduled JavaScript tasks</string>
-    <string name="auto_task_service">Run automatic tasks</string>
-    <string name="auto_task_service_desc">Persist schedules across restarts; Android may defer execution</string>
-    <string name="auto_task_add">Add task</string>
-    <string name="create_book_update_task">Create book update task</string>
-    <string name="auto_task_book_update_name">Update %1$s</string>
-    <string name="auto_task_book_update_disabled">%1$s: updates disabled</string>
-    <string name="import_auto_task">Import automatic tasks</string>
     <string name="import_status_new">New</string>
     <string name="import_status_update">Update</string>
     <string name="import_status_exist">Exists</string>
-    <string name="auto_task_edit">Edit automatic task</string>
-    <string name="auto_task_debug">Debug task</string>
-    <string name="auto_task_name">Task name</string>
-    <string name="auto_task_cron">Cron schedule</string>
-    <string name="auto_task_cron_hint">Five fields: minute hour day month weekday</string>
-    <string name="auto_task_comment">Comment</string>
-    <string name="auto_task_script">JavaScript</string>
-    <string name="auto_task_header">Request headers</string>
-    <string name="auto_task_js_lib">Shared JavaScript library</string>
-    <string name="auto_task_concurrent_rate">Concurrent rate</string>
-    <string name="auto_task_isolate_cookies">Isolate task cookies on this device (turning off clears them)</string>
-    <string name="auto_task_cookie_jar">Cookie jar</string>
-    <string name="auto_task_name_required">Enter a task name</string>
-    <string name="auto_task_cron_invalid">Enter a valid five-field cron schedule</string>
-    <string name="auto_task_batch_cron">Change schedule</string>
-    <string name="auto_task_script_empty">Enter a JavaScript task</string>
-    <string name="auto_task_no_tasks">No automatic tasks</string>
-    <string name="auto_task_no_log">This task has not produced a log yet</string>
-    <string name="auto_task_log">Last run log</string>
-    <string name="auto_task_move_up">Move up</string>
-    <string name="auto_task_move_down">Move down</string>
-    <string name="auto_task_delete_confirm">Delete “%1$s”?</string>
-    <string name="auto_task_debug_busy">Another source debug session is active</string>
-    <string name="auto_task_run_again">Run again</string>
-    <string name="auto_task_notify_title">Automatic task</string>
-    <string name="auto_task_notify_content">%1$s completed</string>
-    <string name="auto_task_book_update_title">%1$s updated</string>
-    <string name="auto_task_book_update_content">%1$d new chapters, latest: %2$s</string>
-    <string name="auto_task_book_update_content_count">%1$d new chapters</string>
+    <string name="bookshelf_book_updated">%1$s updated</string>
     <string name="curl_analyze_url_converter">cURL / AnalyzeUrl converter</string>
     <string name="curl_to_analyze_url">cURL to AnalyzeUrl</string>
     <string name="analyze_url_to_curl">AnalyzeUrl to cURL</string>
@@ -1869,8 +1798,6 @@
     <string name="curl_converter_failed">Conversion failed</string>
     <string name="curl_converter_no_output">Convert content first</string>
     <string name="curl_converter_insert_failed">The editor is not ready</string>
-    <string name="live_update_notifications">Live update notifications</string>
-    <string name="live_update_notifications_summary">Promote supported progress notifications on Android 16 when allowed by the system</string>
     <string name="show_explore_categories">Show all categories</string>
     <string name="read_record_simple_layout">Simple layout</string>
     <string name="read_record_use_days">Show days</string>
@@ -1909,8 +1836,6 @@
     <string name="book_metadata_sync_question">Update the title and author in the related bookmarks and reading history?</string>
     <string name="read_record_edit">Edit reading history</string>
     <string name="read_record_edit_summary">Only the displayed title and author change. Matching records are shown together; reading duration stays unchanged.</string>
-    <string name="customize_my">Customize My page</string>
-    <string name="my_more_items">Move selected items to More</string>
     <string name="show_source_bookshelf_count">Show bookshelf count</string>
     <string name="content_search_scope_all">Whole book</string>
     <string name="content_search_scope_down">From here down</string>
@@ -2000,4 +1925,8 @@
     <string name="similarity_filter_group_review">Review</string>
     <string name="similarity_filter_group_mismatch">Mismatch</string>
     <string name="similarity_filter_select_dup_sources">Select Same-Site Duplicates (Keep Best)</string>
+    <string name="upstream_repository">Upstream project repository</string>
+    <string name="upstream_repository_summary" translatable="false">Legado 3.0 Book Reader with powerful controls</string>
+    <string name="project_repository">Project branch repository</string>
+    <string name="project_repository_summary" translatable="false">Legado（阅读）个人定制分支</string>
 </resources>

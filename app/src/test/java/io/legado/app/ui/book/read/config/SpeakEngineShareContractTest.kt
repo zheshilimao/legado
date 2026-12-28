@@ -31,6 +31,25 @@ class SpeakEngineShareContractTest {
         assertFalse(dialog.contains("httpTts_\${it.name}.json"))
     }
 
+    @Test
+    fun `speak engine dialog wraps its content height instead of filling the screen`() {
+        val dialog = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/SpeakEngineDialog.kt"
+        ).readText()
+        val layout = projectFile("src/main/res/layout/dialog_speak_engine.xml").readText()
+
+        assertTrue(dialog.contains("BaseDialogFragment(R.layout.dialog_speak_engine)"))
+        assertTrue(dialog.contains(
+            "setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)"
+        ))
+        assertFalse(dialog.contains("0.9f"))
+        val root = layout.substringAfter("<LinearLayout").substringBefore(">")
+        assertTrue(root.contains("android:layout_height=\"wrap_content\""))
+        val recycler = layout.substringAfter("@+id/recycler_view").substringBefore("/>")
+        assertTrue(recycler.contains("android:layout_height=\"wrap_content\""))
+        assertFalse(recycler.contains("layout_weight"))
+    }
+
     private fun projectFile(pathInApp: String): File =
         sequenceOf(File(pathInApp), File("app/$pathInApp")).first(File::isFile)
 }

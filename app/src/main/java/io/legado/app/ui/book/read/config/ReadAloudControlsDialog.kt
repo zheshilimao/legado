@@ -6,7 +6,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import androidx.preference.Preference
 import androidx.preference.SeekBarPreference
 import io.legado.app.R
 import io.legado.app.base.BasePrefDialogFragment
@@ -53,21 +52,6 @@ class ReadAloudControlsDialog : BasePrefDialogFragment() {
             val width = readAloudControlWidth(requireContext().defaultSharedPreferences)
             setPreferencesFromResource(R.xml.pref_config_aloud_controls, rootKey)
             findPreference<SeekBarPreference>(PreferKey.readAloudControlsWidth)?.value = width
-        }
-
-        override fun onPreferenceTreeClick(preference: Preference): Boolean {
-            when (preference.key) {
-                PreferKey.readAloudControlsRealtime -> {
-                    (activity as? ReadBookActivity)?.showReadAloudControls()
-                }
-                "readAloudControlsReveal", "readAloudControlsReset" -> {
-                    (activity as? ReadBookActivity)?.showReadAloudControls(
-                        resetPosition = preference.key == "readAloudControlsReset",
-                    )
-                    return true
-                }
-            }
-            return super.onPreferenceTreeClick(preference)
         }
     }
 }

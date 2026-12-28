@@ -1350,9 +1350,9 @@ class BackupOptionsTest {
 
     @Test fun webAccessSettingsStayOnThisDeviceAcrossBackupAndLegacyRestore() = runBlocking(Dispatchers.IO) {
         val local = mapOf(
-            PreferKey.jsSourceApiTokenRequired to true,
-            PreferKey.webDangerousOps to false,
-            PreferKey.webTokenMirror to false
+            PreferKey.webLanAccess to false,
+            PreferKey.webDangerousOps to true,
+            PreferKey.webServiceWakeLock to true
         )
         preferences.edit().apply { local.forEach { (key, value) -> putBoolean(key, value) } }.commit()
         Backup.backupLocked(context, directory.path, uploadWebDav = false)

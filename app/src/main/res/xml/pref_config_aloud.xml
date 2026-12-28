@@ -29,13 +29,6 @@
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
-            android:title="@string/pref_media_button_per_next"
-            android:summary="@string/pref_media_button_per_next_summary"
-            android:key="mediaButtonPerNext"
-            app:iconSpaceReserved="false" />
-
-        <io.legado.app.lib.prefs.SwitchPreference
-            android:defaultValue="false"
             android:title="@string/read_aloud_by_page"
             android:summary="@string/read_aloud_by_page_summary"
             android:key="readAloudByPage"
@@ -66,6 +59,13 @@
             android:key="streamReadAloudAudio"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="readAloudContext"
+            android:summary="@string/read_aloud_context_summary"
+            android:title="@string/read_aloud_context"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.NameListPreference
             android:key="readAloudStart"
             android:title="@string/read_aloud_start"
@@ -77,12 +77,6 @@
         <io.legado.app.lib.prefs.Preference
             android:key="readAloudControls"
             android:title="@string/read_aloud_controls"
-            app:iconSpaceReserved="false" />
-
-        <io.legado.app.lib.prefs.Preference
-            android:title="@string/speak_engine"
-            android:summary="TTS"
-            android:key="appTtsEngine"
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference

@@ -53,9 +53,6 @@
             >
               {{ connectStatus }}
             </el-tag>
-            <form v-if="webLoginEnabled" method="post" action="/logout">
-              <el-button native-type="submit" text>退出登录</el-button>
-            </form>
           </div>
         </div>
       </div>
@@ -88,7 +85,6 @@ import githubUrl from '@/assets/imgs/github.png'
 import { useLoading } from '@/hooks/loading'
 import { Search as SearchIcon } from '@element-plus/icons-vue'
 import API, { legado_http_entry_point } from '@api'
-import { checkSession, webLoginEnabled } from '@/api/session'
 import { validatorHttpUrl } from '@/utils/utils'
 import type { Book, SeachBook } from '@/book'
 
@@ -258,7 +254,6 @@ const loadShelf = async () => {
 }
 
 onMounted(() => {
-  void checkSession()
   //获取最近阅读书籍
   const readingRecentStr = localStorage.getItem('readingRecent')
   if (readingRecentStr != null) {

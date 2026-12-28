@@ -16,12 +16,10 @@ import io.legado.app.data.entities.rule.ExploreRule
 import io.legado.app.data.entities.rule.ReviewRule
 import io.legado.app.data.entities.rule.SearchRule
 import io.legado.app.data.entities.rule.TocRule
-import io.legado.app.help.http.TaskCookieStore
 import io.legado.app.model.AudioPlay
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.splitNotBlank
-import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 
 @Suppress("unused")
@@ -105,11 +103,6 @@ data class BookSource(
     @ColumnInfo(defaultValue = "0")
     var customButton: Boolean = false //由书源控制的自定义按钮
 ) : Parcelable, BaseSource {
-
-    @Ignore
-    @Transient
-    @IgnoredOnParcel
-    internal var isolatedCookies: TaskCookieStore? = null
 
     override fun getTag(): String {
         return bookSourceName

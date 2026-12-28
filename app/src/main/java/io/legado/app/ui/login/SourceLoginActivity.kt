@@ -11,17 +11,12 @@ import io.legado.app.data.entities.BaseSource
 import io.legado.app.databinding.ActivitySourceLoginBinding
 import io.legado.app.help.CacheManager
 import io.legado.app.help.http.CookieStore
-import io.legado.app.help.http.TaskCookieStore
 import io.legado.app.help.http.parseProxyConfig
-import io.legado.app.help.http.taskCookies
 import io.legado.app.help.http.validateWebViewSupport
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.isNightMode
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.viewbindingdelegate.viewBinding
-import okhttp3.Cookie
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.UUID
 
 class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLoginViewModel>() {
@@ -33,11 +28,6 @@ class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLog
     private var receivedProxyResult = false
     private var proxyResult: Intent? = null
     private var proxySeedCookies: Map<String, List<String>> = emptyMap()
-    private var proxyTaskCookies: TaskCookieStore? = null
-    private var proxyTaskCookieAuto = false
-    private var proxyTaskScoped = false
-    private var proxyTaskScopeToken: String? = null
-    private var proxyCookieScopeLost = false
 
     private val proxyLogin = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         receivedProxyResult = true
@@ -47,11 +37,8 @@ class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLog
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         proxySession = savedInstanceState?.getString(ProxyLoginContract.SESSION)
-        proxyTaskScoped = savedInstanceState?.getBoolean(ProxyLoginContract.TASK_COOKIE_SCOPED) ?: false
-        proxyTaskCookieAuto = savedInstanceState?.getBoolean(ProxyLoginContract.TASK_COOKIE_AUTO) ?: false
-        proxyTaskScopeToken = savedInstanceState?.getString(ProxyLoginContract.TASK_COOKIE_SCOPE)
         viewModel.initData(intent, success = { source ->
-            restoreProxyCookieContext(source, proxySession != null)
+            restoreProxyCookieContext(source)
             when {
                 receivedProxyResult -> consumeProxyResult()
                 proxySession != null -> Unit // The child Activity owns this lease during recreation.
@@ -62,9 +49,6 @@ class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLog
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(ProxyLoginContract.SESSION, proxySession)
-        outState.putBoolean(ProxyLoginContract.TASK_COOKIE_SCOPED, proxyTaskScoped)
-        outState.putBoolean(ProxyLoginContract.TASK_COOKIE_AUTO, proxyTaskCookieAuto)
-        outState.putString(ProxyLoginContract.TASK_COOKIE_SCOPE, proxyTaskScopeToken)
         super.onSaveInstanceState(outState)
     }
 
@@ -105,7 +89,6 @@ class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLog
                 putExtra(ProxyLoginContract.TITLE, source.getTag().take(120))
                 putExtra(ProxyLoginContract.PROXY, proxy)
                 putExtra(ProxyLoginContract.DARK, resources.configuration.isNightMode)
-                putExtra(ProxyLoginContract.TASK_COOKIE_AUTO, proxyTaskCookieAuto)
                 putExtra(ProxyLoginContract.HEADERS, Bundle().apply {
                     headers.forEach { (name, value) -> putString(name, value) }
                 })
@@ -119,43 +102,15 @@ class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLog
         }
     }
 
-    /** Rebuild the main-process cookie owner after rotation or process recreation. */
-    private fun restoreProxyCookieContext(source: BaseSource, restoringActiveSession: Boolean) {
-        val taskCookies = source.taskCookies
-        val currentScoped = taskCookies != null
-        val currentAutomatic = taskCookies?.automatic == true
-        val currentScope = taskCookies?.scopeToken
-        if (restoringActiveSession && !ProxyLoginContract.cookieScopeMatches(
-                proxyTaskScoped,
-                proxyTaskCookieAuto,
-                proxyTaskScopeToken,
-                currentScoped,
-                currentAutomatic,
-                currentScope,
-            )
-        ) {
-            proxyCookieScopeLost = true
-            proxyTaskCookies = null
-            proxySeedCookies = emptyMap()
-            return
-        }
-        if (!restoringActiveSession) {
-            proxyTaskScoped = currentScoped
-            proxyTaskCookieAuto = currentAutomatic
-            proxyTaskScopeToken = currentScope
-        }
-        proxyTaskCookies = taskCookies
+    /** Rebuild the main-process cookie snapshot after rotation or process recreation. */
+    private fun restoreProxyCookieContext(source: BaseSource) {
         val loginUrl = NetworkUtils.getAbsoluteURL(source.getKey(), source.loginUrl.orEmpty())
         proxySeedCookies = linkedMapOf<String, List<String>>().apply {
             listOf(loginUrl, source.getKey()).forEach { seedUrl ->
                 val canonical = ProxyLoginContract.canonicalCookieUrl(seedUrl) ?: return@forEach
-                val cookies = when {
-                    taskCookies?.automatic == true -> taskCookies.webCookies(canonical)
-                    taskCookies != null -> emptyList()
-                    else -> CookieStore.getCookie(canonical).split(';')
-                        .map(String::trim).filter { it.substringBefore('=').isNotEmpty() && '=' in it }
-                        .map { "$it; Path=/" }
-                }
+                val cookies = CookieStore.getCookie(canonical).split(';')
+                    .map(String::trim).filter { it.substringBefore('=').isNotEmpty() && '=' in it }
+                    .map { "$it; Path=/" }
                 if (cookies.isNotEmpty()) put(canonical, cookies)
             }
         }
@@ -171,35 +126,13 @@ class SourceLoginActivity : VMBaseActivity<ActivitySourceLoginBinding, SourceLog
         }
         try {
             check(result.getStringExtra(ProxyLoginContract.SESSION) == proxySession) { "登录会话已失效" }
-            check(!proxyCookieScopeLost) { "任务 Cookie 隔离范围已变更，登录结果未写入；请重新登录" }
             result.getStringExtra(ProxyLoginContract.ERROR)?.let { throw IllegalStateException(it) }
             val cookies = ProxyLoginContract.readCookies(result.getBundleExtra(ProxyLoginContract.COOKIES))
-            when {
-                proxyTaskCookieAuto -> saveTaskCookies(cookies)
-                proxyTaskCookies == null -> saveSourceCookies(cookies)
-                // Manual task cookies follow the existing WebView login path and are not auto-saved.
-            }
+            saveSourceCookies(cookies)
             finish()
         } catch (error: Exception) {
             showLoginError(error.message ?: "保存登录 Cookie 失败")
         }
-    }
-
-    private fun saveTaskCookies(cookies: Map<String, List<String>>) {
-        val store = requireNotNull(proxyTaskCookies)
-        for ((url, headers) in cookies) {
-            val target = url.toHttpUrlOrNull() ?: continue
-            val previous = previousTaskCookies(target)
-            store.savePageCookies(target, headers, previous)
-        }
-    }
-
-    private fun previousTaskCookies(target: HttpUrl): List<Cookie> {
-        return proxySeedCookies.flatMap { (seedUrl, headers) ->
-            val seed = seedUrl.toHttpUrlOrNull() ?: return@flatMap emptyList()
-            headers.mapNotNull { Cookie.parse(seed, it) }
-        }.filter { it.matches(target) }
-            .distinctBy { listOf(it.name, it.domain, it.path) }
     }
 
     private fun saveSourceCookies(cookies: Map<String, List<String>>) {

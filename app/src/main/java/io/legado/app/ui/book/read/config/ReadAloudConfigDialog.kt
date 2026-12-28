@@ -6,7 +6,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import androidx.preference.ListPreference
 import androidx.preference.Preference
 import io.legado.app.R
 import io.legado.app.base.BasePrefDialogFragment
@@ -18,8 +17,8 @@ import io.legado.app.lib.prefs.SwitchPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
-import io.legado.app.model.ReadAloud
 import io.legado.app.service.BaseReadAloudService
+import io.legado.app.utils.dpToPx
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.setLayout
@@ -30,9 +29,18 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
 
     override fun onStart() {
         super.onStart()
+        dialog?.window?.setWindowAnimations(0)
+        val metrics = resources.displayMetrics
+        val width = (metrics.widthPixels * 0.9f).toInt()
+        val maxHeight = minOf((metrics.heightPixels * 0.6f).toInt(), 460.dpToPx())
         dialog?.window?.run {
             setBackgroundDrawableResource(R.color.transparent)
-            setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            decorView.post {
+                if (decorView.height > maxHeight) {
+                    setLayout(width, maxHeight)
+                }
+            }
         }
     }
 
@@ -58,15 +66,10 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
     }
 
     class ReadAloudPreferenceFragment : PreferenceFragment(),
-        SpeakEngineDialog.CallBack,
         SharedPreferences.OnSharedPreferenceChangeListener {
-
-        private val speakEngineSummary: String
-            get() = ReadAloud.getEngineName(requireContext())
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             addPreferencesFromResource(R.xml.pref_config_aloud)
-            upSpeakEngineSummary()
             findPreference<SwitchPreference>(PreferKey.pauseReadAloudWhilePhoneCalls)?.let {
                 it.isEnabled = AppConfig.ignoreAudioFocus
             }
@@ -89,7 +92,6 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
 
         override fun onPreferenceTreeClick(preference: Preference): Boolean {
             when (preference.key) {
-                PreferKey.ttsEngine -> showDialogFragment(SpeakEngineDialog())
                 "sysTtsConfig" -> IntentHelp.openTTSSetting()
                 "readAloudControls" -> showDialogFragment(ReadAloudControlsDialog())
             }
@@ -115,26 +117,6 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
                     }
                 }
             }
-        }
-
-        private fun upPreferenceSummary(preference: Preference?, value: String) {
-            when (preference) {
-                is ListPreference -> {
-                    val index = preference.findIndexOfValue(value)
-                    preference.summary = if (index >= 0) preference.entries[index] else null
-                }
-
-                else -> {
-                    preference?.summary = value
-                }
-            }
-        }
-
-        override fun upSpeakEngineSummary() {
-            upPreferenceSummary(
-                findPreference(PreferKey.ttsEngine),
-                speakEngineSummary
-            )
         }
     }
 }

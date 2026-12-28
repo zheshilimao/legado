@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
@@ -25,6 +26,7 @@ import io.legado.app.utils.FileUtils
 import io.legado.app.utils.RealPathUtil
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.cnCompare
+import io.legado.app.utils.dpToPx
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isContentScheme
@@ -50,6 +52,8 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         val curFontPath = callBack?.curFontPath ?: ""
         FontAdapter(requireContext(), curFontPath, this)
     }
+    private var recyclerMinHeight = 0
+    private var recyclerMaxHeight = 0
     private val selectFontDir = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             if (uri.isContentScheme()) {
@@ -76,7 +80,51 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, 0.9f)
+        dialog?.window?.setWindowAnimations(0)
+        val metrics = resources.displayMetrics
+        val width = minOf(metrics.widthPixels - 32.dpToPx(), 340.dpToPx())
+        recyclerMinHeight = minOf((metrics.heightPixels * 0.36f).toInt(), 240.dpToPx())
+        recyclerMaxHeight = maxOf(
+            recyclerMinHeight,
+            minOf((metrics.heightPixels * 0.6f).toInt(), 420.dpToPx()),
+        )
+        binding.recyclerView.layoutParams = binding.recyclerView.layoutParams.apply {
+            height = recyclerMaxHeight
+        }
+        setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        updateRecyclerHeight()
+    }
+
+    private fun updateRecyclerHeight() {
+        val minHeight = recyclerMinHeight
+        val maxHeight = recyclerMaxHeight
+        if (minHeight <= 0 || maxHeight < minHeight) return
+        binding.recyclerView.post {
+            if (view == null) return@post
+            val recyclerView = binding.recyclerView
+            val itemCount = recyclerView.adapter?.itemCount ?: 0
+            if (itemCount == 0) {
+                setRecyclerHeight(minHeight)
+                return@post
+            }
+            val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return@post
+            val lastView = layoutManager.findViewByPosition(itemCount - 1)
+            if (lastView == null) {
+                setRecyclerHeight(maxHeight)
+            } else {
+                val contentHeight = lastView.bottom + recyclerView.paddingBottom
+                setRecyclerHeight(contentHeight.coerceIn(minHeight, maxHeight))
+            }
+        }
+    }
+
+    private fun setRecyclerHeight(height: Int) {
+        val recyclerView = binding.recyclerView
+        val layoutParams = recyclerView.layoutParams
+        if (layoutParams.height != height) {
+            layoutParams.height = height
+            recyclerView.layoutParams = layoutParams
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -175,8 +223,12 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         }.onSuccess {
             if (it.isNotEmpty()) {
                 adapter.setItems(it)
+                updateRecyclerHeight()
             } else if (openFolderWhenEmpty) {
+                updateRecyclerHeight()
                 openFolder()
+            } else {
+                updateRecyclerHeight()
             }
         }
     }
@@ -213,6 +265,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             mergeFontItems(fontItems, getLocalFonts())
         }.onSuccess {
             adapter.setItems(it)
+            updateRecyclerHeight()
         }.onError {
             AppLog.put("加载字体文件失败\n${it.localizedMessage}", it)
             toastOnUi("getFontFiles:${it.localizedMessage}")

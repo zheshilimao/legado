@@ -8,7 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateDownloadTest {
-    private val urls = resolveAppUpdateCdnUrls("legado_app_3.26122721_release.apk", false)
+    private val urls = listOf(
+        "https://github.com/zheshilimao/legado/releases/download/v1/app.apk",
+        "https://github.com/zheshilimao/legado/releases/download/v1/app-mirror.apk",
+        "https://github.com/zheshilimao/legado/releases/download/v1/app-mirror2.apk"
+    )
     private val download = UpdateDownload(urls, 1234L)
 
     @Test

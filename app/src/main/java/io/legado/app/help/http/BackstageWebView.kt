@@ -32,7 +32,6 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameRuleResult
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.help.webView.WebViewPool
-import io.legado.app.help.webView.TaskWebCookies
 import io.legado.app.help.webView.toWebViewRequestConfig
 import io.legado.app.model.Debug
 import io.legado.app.utils.runOnUI
@@ -74,7 +73,6 @@ class BackstageWebView(
     private val mHandler = Handler(Looper.getMainLooper())
     private var callback: Callback? = null
     private var pooledWebView: PooledWebView? = null
-    private val pageCookies = TaskWebCookies()
 
     suspend fun getStrResponse(): StrResponse = withTimeout(timeout ?: 60000L) {
         suspendCancellableCoroutine { block ->
@@ -118,10 +116,8 @@ class BackstageWebView(
     private fun load(navigationContext: CoroutineContext) {
         val requestConfig = headerMap.toWebViewRequestConfig(AppConfig.userAgent)
         val webView = createWebView(requestConfig, navigationContext)
-        pageCookies.beforeLoad(source.taskCookies, webView, url) {
-            if (ownsWebView(webView, navigationContext)) {
-                loadPage(webView, requestConfig, navigationContext)
-            }
+        if (ownsWebView(webView, navigationContext)) {
+            loadPage(webView, requestConfig, navigationContext)
         }
     }
 
@@ -136,8 +132,7 @@ class BackstageWebView(
                     if (isRule) {
                         webView.addJavascriptInterface(WebCacheManager, nameCache)
                         tag?.let { key ->
-                            val task = source?.takeIf { it.taskCookies != null }
-                            (task ?: appDb.bookSourceDao.getBookSource(key))?.let {
+                            appDb.bookSourceDao.getBookSource(key)?.let {
                                 val bridge = it.withSourceNavigationContext(navigationContext)
                                 webView.addJavascriptInterface(bridge, nameSource)
                                 val webJsExtensions = WebJsExtensions(it, null, webView,
@@ -170,7 +165,7 @@ class BackstageWebView(
         requestConfig: WebViewRequestConfig,
         navigationContext: CoroutineContext
     ): WebView {
-        val pooledWebView = WebViewPool.acquireForSource(appCtx, source, forBackground = true)
+        val pooledWebView = WebViewPool.acquire(appCtx, forBackground = true)
         this.pooledWebView = pooledWebView
         val webView = pooledWebView.realWebView
         webView.onResume() //缓存库拿的需要激活
@@ -217,10 +212,6 @@ class BackstageWebView(
     }
 
     private fun setCookie(url: String) {
-        source.taskCookies?.let { task ->
-            pooledWebView?.let { pageCookies.save(task, it.realWebView, url) }
-            return
-        }
         tag?.let {
             Coroutine.async(executeContext = IO) {
                 val cookie = CookieManager.getInstance().getCookie(url)
@@ -314,7 +305,6 @@ class BackstageWebView(
                         buildStrResponse(content)
                     }.onSuccess {
                         if (ownsWebView(webView, navigationContext)) {
-                            pageCookies.save(source.taskCookies, webView, url)
                             callback?.onResult(it)
                             destroy()
                         }

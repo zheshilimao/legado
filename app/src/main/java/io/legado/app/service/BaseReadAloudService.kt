@@ -186,6 +186,10 @@ abstract class BaseReadAloudService : BaseService(),
             return isRun && !pause
         }
 
+        /** True while the active engine has paused on a failed paragraph that Play must retry. */
+        @JvmStatic
+        fun hasPendingSpeechRetry(): Boolean = currentService?.hasPendingSpeechRetry() == true
+
         private const val TAG = "BaseReadAloudService"
         private val speechFollowState = SpeechFollowState()
 
@@ -675,7 +679,7 @@ abstract class BaseReadAloudService : BaseService(),
         if (play) restoreReadAloudFollow()
         readAloudJob = execute(executeContext = IO) {
             val readAloudByPage = shouldReadByPage()
-            val units = buildReadAloudSpeechUnits(textChapter, readAloudByPage)
+            val units = prepareSpeechUnits(buildReadAloudSpeechUnits(textChapter, readAloudByPage))
             if (units.isEmpty()) {
                 withContext(Main.immediate) {
                     if (generation == readAloudGeneration.get()) {
@@ -768,6 +772,8 @@ abstract class BaseReadAloudService : BaseService(),
 
     abstract fun playStop()
 
+    internal open fun hasPendingSpeechRetry(): Boolean = false
+
     @CallSuper
     open fun pauseReadAloud(abandonFocus: Boolean = true) {
         if (useWakeLock) {
@@ -853,6 +859,10 @@ abstract class BaseReadAloudService : BaseService(),
             readerChapterIndex = readerChapter?.index ?: ReadBook.durChapterIndex,
         )
     }
+
+    /** Lets an engine omit speech units it would otherwise have to play as silence. */
+    internal open fun prepareSpeechUnits(units: List<ReadAloudSpeechUnit>): List<ReadAloudSpeechUnit> =
+        units
 
     /** Keep spoken text and its chapter anchors aligned for every read-aloud engine. */
     internal fun setSpeechContent(units: List<ReadAloudSpeechUnit>) {
@@ -1033,19 +1043,11 @@ abstract class BaseReadAloudService : BaseService(),
             }
 
             override fun onSkipToNext() {
-                if (getPrefBoolean("mediaButtonPerNext", false)) {
-                    nextChapter()
-                } else {
-                    nextP()
-                }
+                nextP()
             }
 
             override fun onSkipToPrevious() {
-                if (getPrefBoolean("mediaButtonPerNext", false)) {
-                    prevChapter()
-                } else {
-                    prevP()
-                }
+                prevP()
             }
 
             override fun onStop() {
@@ -1410,7 +1412,7 @@ abstract class BaseReadAloudService : BaseService(),
             textChapter = nextTextChapter
             updateReadAloudChapterIndex(chapterIndex)
             readAloudByPage = shouldReadByPage()
-            setSpeechContent(buildReadAloudSpeechUnits(nextTextChapter, readAloudByPage))
+            setSpeechContent(prepareSpeechUnits(buildReadAloudSpeechUnits(nextTextChapter, readAloudByPage)))
             readAloudNumber = readAloudUnits.firstOrNull()?.chapterPosition ?: 0
             readAloudChapterStart = readAloudNumber
             pageIndex = nextTextChapter.getPageIndexByCharIndex(readAloudNumber)

@@ -1,13 +1,11 @@
 package io.legado.app.ui.book.read.config
 
-import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.SeekBar
 import androidx.appcompat.widget.TooltipCompat
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
@@ -21,21 +19,22 @@ import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.widget.dialog.SleepTimerDialog
-import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
 import io.legado.app.utils.*
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import java.util.Locale
 
 
 class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
     SpeakEngineDialog.CallBack,
-    SleepTimerDialog.CallBack {
+    SleepTimerDialog.CallBack,
+    ReadAloudSpeedDialog.CallBack {
     private val callBack: CallBack? get() = activity as? CallBack
     private val binding by viewBinding(DialogReadAloudBinding::bind)
-
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             setBackgroundDrawableResource(R.color.background)
             decorView.setPadding(0, 0, 0, 0)
             val attr = attributes
@@ -44,6 +43,11 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
             attributes = attr
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        binding.rootView.post { notifyMenuLayoutChanged() }
+    }
+
+    private fun notifyMenuLayoutChanged() {
+        (activity as? ReadBookActivity)?.onReadAloudMenuLayoutChanged()
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -70,10 +74,9 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
             ivStop.setColorFilter(textColor)
             ivTimer.setColorFilter(textColor)
             tvTimer.setTextColor(textColor)
-            ivTtsSpeechReduce.setColorFilter(textColor)
+            ivTtsSpeed.setColorFilter(textColor)
             tvTtsSpeed.setTextColor(textColor)
             tvTtsSpeedValue.setTextColor(textColor)
-            ivTtsSpeechAdd.setColorFilter(textColor)
             ivCatalog.setColorFilter(textColor)
             tvCatalog.setTextColor(textColor)
             ivMainMenu.setColorFilter(textColor)
@@ -82,23 +85,25 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
             tvToBackstage.setTextColor(textColor)
             ivSetting.setColorFilter(textColor)
             tvSetting.setTextColor(textColor)
-            cbTtsFollowSys.setTextColor(textColor)
             ivEngine.setColorFilter(textColor)
             tvEngineName.setTextColor(textColor)
             ivImmersiveListen.setColorFilter(textColor)
             tvImmersiveListen.setTextColor(textColor)
+        }
+        binding.rootView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                binding.rootView.post { notifyMenuLayoutChanged() }
+            }
         }
         initData()
         initEvent()
     }
 
     private fun initData() = binding.run {
-        upPlayState()
         upEngineName()
+        upPlayState()
         upStopText()
-        cbTtsFollowSys.isChecked = requireContext().getPrefBoolean("ttsFollowSys", true)
-        upTtsSpeechRateEnabled(!cbTtsFollowSys.isChecked)
-        upSeekTimer()
+        upTtsSpeechRateSummary()
     }
 
     private fun initEvent() = binding.run {
@@ -139,26 +144,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
         ivPlayNext.setOnClickListener { ReadAloud.nextParagraph(requireContext()) }
         llCatalog.setOnClickListener { callBack?.openChapterList() }
         llToBackstage.setOnClickListener { callBack?.finish() }
-        cbTtsFollowSys.setOnCheckedChangeListener { _, isChecked ->
-            AppConfig.ttsFlowSys = isChecked
-            upTtsSpeechRateEnabled(!isChecked)
-            upTtsSpeechRate()
-        }
-        ivTtsSpeechReduce.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate - 1
-            AppConfig.ttsSpeechRate -= 1
-            upTtsSpeechRate()
-        }
-        ivTtsSpeechAdd.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate + 1
-            AppConfig.ttsSpeechRate += 1
-            upTtsSpeechRate()
-        }
-        ivTimer.setOnClickListener {
-            AppConfig.ttsTimer = seekTimer.progress
-            toastOnUi("保存设定时间成功！")
-        }
-        tvTimer.setOnClickListener {
+        llTimer.setOnClickListener {
             showDialogFragment(
                 SleepTimerDialog.newInstance(
                     BaseReadAloudService.timeMinute,
@@ -166,103 +152,8 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
                 )
             )
         }
-        //设置保存的默认值
-        seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate
-        seekTtsSpeechRate.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                super.onProgressChanged(seekBar, progress, fromUser)
-                upTtsSpeechRateText(progress)
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                AppConfig.ttsSpeechRate = seekBar.progress
-                upTtsSpeechRate()
-            }
-        })
-        seekTimer.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (fromUser) upTimerText(progress)
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                ReadAloud.setTimer(requireContext(), seekTimer.progress)
-            }
-        })
-    }
-
-    private fun upTtsSpeechRateEnabled(enabled: Boolean) {
-        binding.run {
-            upTtsSpeechRateText(AppConfig.ttsSpeechRate)
-            tvTtsSpeedValue.visible(enabled)
-            seekTtsSpeechRate.isEnabled = enabled
-            ivTtsSpeechReduce.isEnabled = enabled
-            ivTtsSpeechAdd.isEnabled = enabled
-        }
-    }
-
-    private fun upPlayState() {
-        if (!BaseReadAloudService.pause) {
-            binding.ivPlayPause.setImageResource(R.drawable.ic_pause_24dp)
-            binding.ivPlayPause.contentDescription = getString(R.string.pause)
-        } else {
-            binding.ivPlayPause.setImageResource(R.drawable.ic_play_24dp)
-            binding.ivPlayPause.contentDescription = getString(R.string.audio_play)
-        }
-        TooltipCompat.setTooltipText(
-            binding.ivPlayPause,
-            binding.ivPlayPause.contentDescription,
-        )
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        val textColor = requireContext().getPrimaryTextColor(isLight)
-        binding.ivPlayPause.setColorFilter(textColor)
-    }
-
-    private fun upSeekTimer() {
-        binding.seekTimer.post {
-            binding.seekTimer.progress = when {
-                BaseReadAloudService.timeMinute > 0 -> BaseReadAloudService.timeMinute
-                BaseReadAloudService.chapterToStop > 0 -> 0
-                else -> AppConfig.ttsTimer
-            }
-        }
-    }
-
-    private fun upStopText() {
-        binding.tvTimer.text = when {
-            BaseReadAloudService.chapterToStop > 0 -> getString(
-                R.string.sleep_timer_chapters,
-                BaseReadAloudService.chapterToStop,
-            )
-
-            BaseReadAloudService.timeMinute > 0 -> getString(
-                R.string.timer_m,
-                BaseReadAloudService.timeMinute,
-            )
-
-            else -> getString(R.string.set_timer)
-        }
-    }
-
-    private fun upTimerText(timeMinute: Int) {
-        if (timeMinute < 0) {
-            binding.tvTimer.text = requireContext().getString(R.string.timer_m, 0)
-        } else {
-            binding.tvTimer.text = requireContext().getString(R.string.timer_m, timeMinute)
-        }
-    }
-
-    @SuppressLint("SetTextI18n")
-    private fun upTtsSpeechRateText(value: Int) {
-        binding.tvTtsSpeedValue.text = ((value + 5) / 10f).toString()
-    }
-
-    private fun upTtsSpeechRate() {
-        ReadAloud.upTtsSpeechRate(requireContext())
-        if (!BaseReadAloudService.pause) {
-            ReadAloud.pause(requireContext())
-            ReadAloud.resume(requireContext())
+        llTtsSpeechRate.setOnClickListener {
+            ReadAloudSpeedDialog().show(childFragmentManager, "readAloudSpeedDialog")
         }
     }
 
@@ -275,32 +166,101 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
         upEngineName()
     }
 
+    private fun upPlayState() {
+        val paused = BaseReadAloudService.pause
+        val iconRes = if (!paused) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp
+        val descRes = if (!paused) R.string.pause else R.string.resume
+        binding.ivPlayPause.setImageResource(iconRes)
+        binding.ivPlayPause.contentDescription = getString(descRes)
+        TooltipCompat.setTooltipText(
+            binding.ivPlayPause,
+            binding.ivPlayPause.contentDescription,
+        )
+        val bg = requireContext().bottomBackground
+        val isLight = ColorUtils.isColorLight(bg)
+        val textColor = requireContext().getPrimaryTextColor(isLight)
+        binding.ivPlayPause.setColorFilter(textColor)
+    }
+
+    private fun upStopText() = binding.run {
+        val value = when {
+            BaseReadAloudService.chapterToStop > 0 -> getString(
+                R.string.sleep_timer_chapters,
+                BaseReadAloudService.chapterToStop,
+            )
+
+            BaseReadAloudService.timeMinute > 0 -> getString(
+                R.string.timer_m,
+                BaseReadAloudService.timeMinute,
+            )
+
+            !BaseReadAloudService.isRun && AppConfig.ttsTimer > 0 -> getString(
+                R.string.timer_m,
+                AppConfig.ttsTimer,
+            )
+
+            else -> null
+        }
+        tvTimer.text = if (value == null) {
+            getString(R.string.set_timer)
+        } else {
+            "${getString(R.string.set_timer)} $value"
+        }
+        llTimer.contentDescription = tvTimer.text
+    }
+
+    private fun upTtsSpeechRateSummary() = binding.run {
+        val value = if (AppConfig.ttsFlowSys) {
+            getString(R.string.flow_sys)
+        } else {
+            String.format(Locale.ROOT, "%.1fx", (AppConfig.ttsSpeechRate + 5) / 10f)
+        }
+        tvTtsSpeedValue.text = value
+        llTtsSpeechRate.contentDescription = "${getString(R.string.read_aloud_speed)} $value"
+    }
+
+    private fun upTtsSpeechRate() {
+        ReadAloud.upTtsSpeechRate(requireContext())
+        if (!BaseReadAloudService.pause) {
+            ReadAloud.pause(requireContext())
+            ReadAloud.resume(requireContext())
+        }
+    }
+
+    override fun onSpeechRateChanged() {
+        upTtsSpeechRate()
+        upTtsSpeechRateSummary()
+    }
+
     override fun onSleepTimerMinute(minute: Int) {
+        AppConfig.ttsTimer = minute
         ReadAloud.setTimer(requireContext(), minute)
+        upStopText()
     }
 
     override fun onSleepTimerChapter(count: Int) {
         ReadAloud.setChapterStop(requireContext(), count)
+        upStopText()
     }
 
     override fun observeLiveBus() {
         observeEvent<Int>(EventBus.ALOUD_STATE) { upPlayState() }
         observeEvent<Int>(EventBus.READ_ALOUD_DS) {
-            binding.seekTimer.progress = it
             upStopText()
         }
         observeEvent<Int>(EventBus.READ_ALOUD_CHAPTER_STOP) {
-            if (it > 0) binding.seekTimer.progress = 0
             upStopText()
         }
     }
 
     interface CallBack {
         fun showMenuBar()
+        fun openImmersiveListen()
         fun openChapterList()
         fun onClickReadAloud()
         fun backToSpeakingPosition()
-        fun openImmersiveListen()
+        fun readFromVisiblePosition()
+        fun onRealtimeStatusChanged()
         fun finish()
     }
 }

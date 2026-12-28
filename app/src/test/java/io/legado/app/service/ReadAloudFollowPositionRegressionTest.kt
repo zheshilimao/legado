@@ -31,16 +31,19 @@ class ReadAloudFollowPositionRegressionTest {
     }
 
     @Test
-    fun mediaChapterSkipUsesReadAloudServiceCommandsWhileTtsIsRunning() {
+    fun mediaButtonsUseParagraphNavigationWithoutChapterSwitchSetting() {
         val receiverKt = readProjectFile("src/main/java/io/legado/app/receiver/MediaButtonReceiver.kt")
+        val serviceKt = readProjectFile("src/main/java/io/legado/app/service/BaseReadAloudService.kt")
         val readAloudKt = readProjectFile("src/main/java/io/legado/app/model/ReadAloud.kt")
 
-        assertTrue(receiverKt.contains("ReadAloud.prevChapter(context)"))
-        assertTrue(receiverKt.contains("ReadAloud.nextChapter(context)"))
-        assertTrue(readAloudKt.contains("fun prevChapter(context: Context)"))
-        assertTrue(readAloudKt.contains("intent.action = IntentAction.prev"))
-        assertTrue(readAloudKt.contains("fun nextChapter(context: Context)"))
-        assertTrue(readAloudKt.contains("intent.action = IntentAction.next"))
+        assertTrue(receiverKt.contains("ReadAloud.prevParagraph(context)"))
+        assertTrue(receiverKt.contains("ReadAloud.nextParagraph(context)"))
+        assertTrue(!receiverKt.contains("mediaButtonPerNext"))
+        assertTrue(!serviceKt.contains("mediaButtonPerNext"))
+        assertTrue(serviceKt.contains("override fun onSkipToNext() {\n                nextP()"))
+        assertTrue(serviceKt.contains("override fun onSkipToPrevious() {\n                prevP()"))
+        assertTrue(readAloudKt.contains("fun prevParagraph(context: Context)"))
+        assertTrue(readAloudKt.contains("fun nextParagraph(context: Context)"))
     }
 
     @Test

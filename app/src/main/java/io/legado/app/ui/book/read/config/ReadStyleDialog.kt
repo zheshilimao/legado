@@ -138,7 +138,6 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
             }
         }
         tvPadding.setOnClickListener {
-            dismissAllowingStateLoss()
             callBack?.showPaddingConfig()
         }
         tvTip.setOnClickListener {

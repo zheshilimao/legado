@@ -43,6 +43,7 @@ class SleepTimerDialog : BaseDialogFragment(R.layout.dialog_sleep_timer) {
 
     override fun onStart() {
         super.onStart()
+        dialog?.window?.setWindowAnimations(0)
         setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 

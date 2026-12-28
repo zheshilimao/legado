@@ -20,7 +20,6 @@ import io.legado.app.help.http.BackstageWebView
 import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.CookieManager.cookieJarHeader
 import io.legado.app.help.http.CookieStore
-import io.legado.app.help.http.taskCookies
 import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.http.resolveSubRequestConcurrency
@@ -453,18 +452,11 @@ interface JsExtensions : JsEncodeUtils {
         }
     }
 
-    private fun requireSharedBrowserAllowed() {
-        if (getSource().taskCookies != null) {
-            throw NoStackTraceException("隔离 Cookie 的任务不能打开共享浏览器或播放器")
-        }
-    }
-
     /**
      * 打开图片验证码对话框，等待返回验证结果
      */
     fun getVerificationCode(imageUrl: String): String {
         rhinoContext.ensureActive()
-        requireSharedBrowserAllowed()
         val result = SourceVerificationHelp.getVerificationResult(
             getSource(), imageUrl, "", false, coroutineContext = context
         )
@@ -526,9 +518,6 @@ interface JsExtensions : JsEncodeUtils {
 
     @JavascriptInterface
     fun getCookie(tag: String, key: String?): String {
-        getSource().taskCookies?.let { store ->
-            return if (key == null) store.getCookie(tag) else store.getKey(tag, key)
-        }
         return if (key != null) {
             CookieStore.getKey(tag, key)
         } else {
@@ -631,18 +620,10 @@ interface JsExtensions : JsEncodeUtils {
         body: String? = null
     ): Connection.Response {
         val source = getSource()
-        val task = source.taskCookies
         val requestHeaders = parseJsRequestHeaders(headers).toMutableMap()
         return ConcurrentRateLimiter(source).withLimitBlocking {
             rhinoContextOrNull?.ensureActive()
-            if (task != null) {
-                // Jsoup handles a single hop here. Never enable the shared URLConnection jar.
-                val explicit = requestHeaders.entries.lastOrNull { it.key.equals("Cookie", true) }?.value
-                requestHeaders.keys.removeAll {
-                    it.equals(cookieJarHeader, true) || it.equals("Cookie", true)
-                }
-                task.requestCookie(url, explicit)?.let { requestHeaders["Cookie"] = it }
-            } else if (source?.enabledCookieJar == true) {
+            if (source?.enabledCookieJar == true) {
                 requestHeaders[cookieJarHeader] = "1"
             }
             Jsoup.connect(url)
@@ -654,7 +635,6 @@ interface JsExtensions : JsEncodeUtils {
                 .headers(requestHeaders)
                 .method(method)
                 .execute()
-                .also { if (task?.automatic == true) CookieManager.saveResponse(it, task) }
         }
     }
 
@@ -1304,7 +1284,6 @@ interface JsExtensions : JsEncodeUtils {
     }
 
     private fun canOpenSourceUi(): Boolean {
-        requireSharedBrowserAllowed()
         if (!shouldSuppressSourceNavigation(AppConfig.blockSourceNavigation, context)) return true
         Debug.log(getTag(), "已阻止当前操作中的书源网页或视频跳转")
         return false

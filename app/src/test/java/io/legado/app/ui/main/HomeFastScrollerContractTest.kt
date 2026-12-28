@@ -94,7 +94,7 @@ class HomeFastScrollerContractTest {
             ),
         )
 
-        val preferences = parseProjectXml("src/main/res/xml/pref_config_other.xml")
+        val preferences = parseProjectXml("src/main/res/xml/pref_config_theme.xml")
         val discoverySwitch = preferences.findElementByAndroidKey("showDiscoveryFastScroller")
         assertEquals("false", discoverySwitch.androidAttribute("defaultValue"))
         assertEquals(

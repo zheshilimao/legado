@@ -1,16 +1,21 @@
 package io.legado.app.ui.book.read.config
 
+import android.app.Dialog
 import android.net.Uri
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
+import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.Observer
 import com.jaredrummler.android.colorpicker.ColorPickerDialog
 import io.legado.app.R
-import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.EventBus
 import io.legado.app.databinding.DialogReaderInfoTemplateBinding
 import io.legado.app.databinding.DialogTipConfigBinding
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.help.config.ReaderInfoTemplate
@@ -18,16 +23,14 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.ui.font.FontSelectDialog
 import io.legado.app.ui.widget.text.AccentBgTextView
+import io.legado.app.utils.applyTint
 import io.legado.app.utils.dpToPx
+import io.legado.app.utils.eventObservable
 import io.legado.app.utils.hexString
-import io.legado.app.utils.observeEvent
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.setLayout
 import io.legado.app.utils.showDialogFragment
-import io.legado.app.utils.viewbindingdelegate.viewBinding
 
-class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config),
-    FontSelectDialog.CallBack {
+class TipConfigDialog : DialogFragment(), FontSelectDialog.CallBack {
 
     companion object {
         const val TIP_COLOR = 7897
@@ -36,22 +39,52 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config),
         const val TITLE_COLOR = 7900
     }
 
-    private val binding by viewBinding(DialogTipConfigBinding::bind)
+    private var _binding: DialogTipConfigBinding? = null
+    private val binding: DialogTipConfigBinding
+        get() = checkNotNull(_binding) { "TipConfigDialog content view is not attached" }
 
-    override fun onStart() {
-        super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val dialog = AlertDialog.Builder(requireContext())
+            .setTitle(R.string.information)
+            .create()
+        val binding = DialogTipConfigBinding.inflate(LayoutInflater.from(dialog.context))
+        _binding = binding
+        dialog.setView(binding.root)
+        dialog.applyTint()
+        if (AppConfig.isEInkMode) {
+            dialog.window?.run {
+                val attr = attributes
+                attr.dimAmount = 0f
+                attr.windowAnimations = 0
+                attributes = attr
+                setBackgroundDrawableResource(R.drawable.bg_eink_border_dialog)
+            }
+        }
         initView()
         initEvent()
-        observeEvent<String>(EventBus.TIP_COLOR) {
+        eventObservable<String>(EventBus.TIP_COLOR).observe(this, Observer {
             upTitleColor()
             upTitleNumberColor()
             upTvTipColor()
             upTvTipDividerColor()
+        })
+        return dialog
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val metrics = resources.displayMetrics
+        val width = minOf(metrics.widthPixels - 32.dpToPx(), 340.dpToPx())
+        val scrollHeight = minOf((metrics.heightPixels * 0.52f).toInt(), 460.dpToPx())
+        binding.scrollView.layoutParams = binding.scrollView.layoutParams.apply {
+            height = scrollHeight
         }
+        dialog?.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    override fun onDestroy() {
+        _binding = null
+        super.onDestroy()
     }
 
     private fun initView() {

@@ -159,6 +159,24 @@ class FontSelectionStyleTest {
     }
 
     @Test
+    fun `font picker fits its content within a bounded scrollable height`() {
+        val dialog = readProjectFile("src/main/java/io/legado/app/ui/font/FontSelectDialog.kt")
+        val layout = readProjectFile("src/main/res/layout/dialog_font_select.xml")
+
+        assertFalse(dialog.contains("setLayout(0.9f, 0.9f)"))
+        assertTrue(dialog.contains("recyclerMinHeight = minOf((metrics.heightPixels * 0.36f).toInt(), 240.dpToPx())"))
+        assertTrue(dialog.contains("recyclerMaxHeight = maxOf("))
+        assertTrue(dialog.contains("minOf((metrics.heightPixels * 0.6f).toInt(), 420.dpToPx())"))
+        assertTrue(dialog.contains("setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)"))
+        assertTrue(dialog.contains("findViewByPosition(itemCount - 1)"))
+        assertTrue(dialog.contains("setRecyclerHeight(contentHeight.coerceIn(minHeight, maxHeight))"))
+        assertTrue(dialog.contains("setRecyclerHeight(minHeight)"))
+        assertTrue(layout.contains("android:id=\"@+id/recycler_view\""))
+        assertTrue(layout.substringAfter("android:id=\"@+id/recycler_view\"").substringBefore("/>")
+            .contains("android:layout_height=\"wrap_content\""))
+    }
+
+    @Test
     fun `font picker exposes a single file import and keeps same names by path`() {
         val dialog = readProjectFile("src/main/java/io/legado/app/ui/font/FontSelectDialog.kt")
         val menu = readProjectFile("src/main/res/menu/font_select.xml")

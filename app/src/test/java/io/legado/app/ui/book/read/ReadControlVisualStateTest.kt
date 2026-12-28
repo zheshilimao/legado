@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.read
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -28,6 +29,17 @@ class ReadControlVisualStateTest {
         assertTrue(clickBlock.contains("callBack.showReadAloudDialog()"))
         assertTrue(clickBlock.contains("else"))
         assertTrue(clickBlock.contains("callBack.onClickReadAloud()"))
+    }
+
+    @Test
+    fun longPressReadAloudAlwaysOpensMenu() {
+        val source = readProjectFile("src/main/java/io/legado/app/ui/book/read/ReadMenu.kt")
+        val longClickBlock = source.substringAfter("llReadAloud.onLongClick")
+            .substringBefore("//界面")
+
+        assertTrue(longClickBlock.contains("callBack.showReadAloudDialog()"))
+        assertFalse(longClickBlock.contains("BaseReadAloudService.isRun"))
+        assertFalse(longClickBlock.contains("callBack.onClickReadAloud()"))
     }
 
     @Test

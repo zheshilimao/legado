@@ -4,8 +4,14 @@
 
     <io.legado.app.lib.prefs.Preference
         android:key="contributors"
-        android:summary="@string/contributors_summary"
-        android:title="@string/contributors"
+        android:summary="@string/upstream_repository_summary"
+        android:title="@string/upstream_repository"
+        app:iconSpaceReserved="false" />
+
+    <io.legado.app.lib.prefs.Preference
+        android:key="project_branch"
+        android:summary="@string/project_repository_summary"
+        android:title="@string/project_repository"
         app:iconSpaceReserved="false" />
 
     <io.legado.app.lib.prefs.Preference
@@ -18,13 +24,6 @@
     <io.legado.app.lib.prefs.Preference
         android:key="check_update"
         android:title="@string/check_update"
-        app:allowDividerAbove="false"
-        app:allowDividerBelow="false"
-        app:iconSpaceReserved="false" />
-
-    <io.legado.app.lib.prefs.Preference
-        android:key="check_beta_update"
-        android:title="@string/check_beta_update"
         app:allowDividerAbove="false"
         app:allowDividerBelow="false"
         app:iconSpaceReserved="false" />

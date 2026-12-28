@@ -23,9 +23,11 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
         get() = AppConst.appInfo.appVariant.takeUnless { it == AppVariant.UNKNOWN }
             ?: AppVariant.OFFICIAL
 
+    private const val UPDATE_REPO = "zheshilimao/legado"
+
     internal suspend fun getLatestRelease(client: OkHttpClient = okHttpClient): List<AppReleaseInfo> {
         val lastReleaseUrl =
-            "https://api.github.com/repos/LegadoTeam/legado/releases?per_page=30"
+            "https://api.github.com/repos/$UPDATE_REPO/releases?per_page=30"
         val res = client.newCallResponse {
             url(lastReleaseUrl)
         }
@@ -47,7 +49,7 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
 
     internal suspend fun getBetaRelease(client: OkHttpClient = okHttpClient): List<AppReleaseInfo> {
         val res = client.newCallResponse {
-            url("https://api.github.com/repos/LegadoTeam/legado/releases/tags/beta")
+            url("https://api.github.com/repos/$UPDATE_REPO/releases/tags/beta")
         }
         if (!res.isSuccessful) {
             throw NoStackTraceException(
@@ -109,16 +111,11 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
 }
 
 internal fun AppReleaseInfo.toUpdateInfo(isBeta: Boolean = false): AppUpdate.UpdateInfo {
-    val cdnUrls = resolveAppUpdateCdnUrls(name, isBeta)
-    val primaryUrl = cdnUrls.firstOrNull() ?: downloadUrl
     return AppUpdate.UpdateInfo(
         tagName = versionName,
         updateLog = note,
-        downloadUrl = primaryUrl,
+        downloadUrl = downloadUrl,
         fileName = name,
-        backupDownloadUrl = downloadUrl.takeUnless { it == primaryUrl },
-        mirrorDownloadUrl = cdnUrls.getOrNull(1),
-        alternateMirrorDownloadUrl = cdnUrls.getOrNull(2),
         size = size,
         createdAt = createdAt,
         isBeta = isBeta

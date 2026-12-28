@@ -334,11 +334,14 @@ class ReadBookActivity : BaseReadBookActivity(),
     private var bookChanged = false
     private var readerLaidOut = false
     private var pageChanged = false
+    private var readAloudOutsideTouchConsumed = false
     private val aloudControls by lazy {
         ReadAloudControls(
             binding.readAloudFloatBarContainer,
             refresh = { updateReadAloudFloatBar() },
             openImmersive = { cover, angle -> openImmersiveListenFromCover(cover, angle) },
+            dismissMenu = { dismissDialogFragment<ReadAloudDialog>() },
+            menuTopOnScreen = { readAloudMenuTopOnScreen() },
         )
     }
     private val immersiveListenLauncher =
@@ -720,10 +723,12 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
         binding.readAloudFloatBarContainer.llBackToSpeech.setOnClickListener {
             backToSpeakingPosition()
+            dismissDialogFragment<ReadAloudDialog>()
         }
         binding.readAloudFloatBarContainer.llReadFromHere.setOnClickListener {
             if (paragraphModeActive) startParagraphFromTop()
             else readAloudFromVisiblePosition(rewindToSentenceStart = false)
+            dismissDialogFragment<ReadAloudDialog>()
         }
         window.setBackgroundDrawable(null)
         upScreenTimeOut()
@@ -1486,6 +1491,47 @@ class ReadBookActivity : BaseReadBookActivity(),
     /**
      * 按键拦截,显示菜单
      */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (readAloudOutsideTouchConsumed) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP ||
+                ev.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                readAloudOutsideTouchConsumed = false
+            }
+            return true
+        }
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && isReadAloudDialogShowing()) {
+            if (!isTouchOnReadAloudControls(ev)) {
+                readAloudOutsideTouchConsumed = true
+                dismissDialogFragment<ReadAloudDialog>()
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun isReadAloudDialogShowing(): Boolean {
+        val fragment = supportFragmentManager.findFragmentByTag(ReadAloudDialog::class.java.simpleName)
+        return fragment is ReadAloudDialog
+    }
+
+    private fun isTouchOnReadAloudControls(event: MotionEvent): Boolean {
+        val container = binding.readAloudFloatBarContainer
+        if (!container.root.isShown) return false
+        return isTouchInsideView(event, container.llPlaybackCapsule) ||
+            isTouchInsideView(event, container.llPlaybackPosition)
+    }
+
+    private fun isTouchInsideView(event: MotionEvent, view: View): Boolean {
+        if (!view.isShown || view.width <= 0 || view.height <= 0) return false
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        val x = event.rawX
+        val y = event.rawY
+        return x >= location[0] && x < location[0] + view.width &&
+            y >= location[1] && y < location[1] + view.height
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         val action = event.action
@@ -2381,6 +2427,10 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun showActionMenu() {
+        if (isReadAloudDialogShowing()) {
+            dismissDialogFragment<ReadAloudDialog>()
+            return
+        }
         when {
             BaseReadAloudService.isRun -> showReadAloudDialog()
             isAutoPage -> showDialogFragment<AutoReadDialog>()
@@ -2394,6 +2444,7 @@ class ReadBookActivity : BaseReadBookActivity(),
      */
     override fun showReadAloudDialog() {
         showDialogFragment<ReadAloudDialog>()
+        updateReadAloudFloatBar()
     }
 
     /**
@@ -2406,6 +2457,15 @@ class ReadBookActivity : BaseReadBookActivity(),
         aloudControls.suspendRotation()
         // 统一走 launcher，退出沉浸页时才能收到封面位置并补上缩回小封面的过渡
         immersiveListenLauncher.launch(Intent(this, ImmersiveListenActivity::class.java))
+    }
+
+    override fun readFromVisiblePosition() {
+        if (paragraphModeActive) startParagraphFromTop()
+        else readAloudFromVisiblePosition(rewindToSentenceStart = false)
+    }
+
+    override fun onRealtimeStatusChanged() {
+        scheduleAloudFollowCheck()
     }
 
     /**
@@ -3165,10 +3225,11 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
 
             BaseReadAloudService.pause -> {
-                if (ReadBook.isScroll && pageChanged) {
+                if (ReadBook.isScroll && pageChanged && !BaseReadAloudService.hasPendingSpeechRetry()) {
                     pageChanged = false
                     readAloudFromVisiblePosition(rewindToSentenceStart = AppConfig.readAloudStartAtSentence)
                 } else {
+                    if (BaseReadAloudService.hasPendingSpeechRetry()) pageChanged = false
                     ReadAloud.resume(this)
                 }
             }
@@ -3339,25 +3400,31 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onMenuShow() {
         binding.readView.autoPager.pause()
-        updateReadAloudFloatBar(menuShowing = true)
+        updateReadAloudFloatBar()
     }
 
     override fun onMenuHide() {
         if (!paragraphModeActive) binding.readView.autoPager.resume()
-        aloudControls.reveal()
-        updateReadAloudFloatBar(menuHiding = true)
+        updateReadAloudFloatBar()
     }
 
-    private fun updateReadAloudFloatBar(
-        menuShowing: Boolean = false,
-        menuHiding: Boolean = false,
-    ) {
-        val menuVisible = when {
-            menuShowing -> true
-            menuHiding -> bottomDialog > 0 || binding.searchMenu.bottomMenuVisible
-            else -> menuLayoutIsVisible
-        }
-        aloudControls.update(menuVisible)
+    fun onReadAloudMenuLayoutChanged() {
+        updateReadAloudFloatBar()
+    }
+
+    private fun readAloudMenuTopOnScreen(): Int? {
+        val menu = supportFragmentManager.findFragmentByTag(ReadAloudDialog::class.java.simpleName)
+            as? ReadAloudDialog ?: return null
+        val menuView = menu.view ?: return null
+        if (!menuView.isAttachedToWindow || menuView.height <= 0) return null
+        val location = IntArray(2)
+        menuView.getLocationOnScreen(location)
+        return location[1]
+    }
+
+    private fun updateReadAloudFloatBar() {
+        val readAloudMenuVisible = bottomDialog == 1 && isReadAloudDialogShowing()
+        aloudControls.update(readAloudMenuVisible)
     }
 
     override fun onLayoutPageCompleted(index: Int, page: TextPage) {

@@ -22,9 +22,7 @@ import io.legado.app.constant.IntentAction
 import io.legado.app.constant.NotificationId
 import io.legado.app.help.update.UpdateDownload
 import io.legado.app.utils.IntentType
-import io.legado.app.utils.applyPromotedProgress
 import io.legado.app.utils.openFileUri
-import io.legado.app.utils.progressPercent
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Job
@@ -34,11 +32,6 @@ import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.downloadManager
 import splitties.systemservices.notificationManager
-
-internal fun isActiveDownloadStatus(statusCode: Int): Boolean =
-    statusCode == DownloadManager.STATUS_PENDING ||
-        statusCode == DownloadManager.STATUS_PAUSED ||
-        statusCode == DownloadManager.STATUS_RUNNING
 
 /**
  * 下载文件
@@ -96,8 +89,6 @@ class DownloadService : BaseService() {
             ) {
                 notificationManager.cancel(downloadInfo.notificationId)
                 updateResultNotification(downloadInfo)
-            } else if (downloadInfo.isPromoted) {
-                notificationManager.cancel(downloadInfo.notificationId)
             }
         }
         unregisterReceiver(downloadReceiver)
@@ -226,7 +217,7 @@ class DownloadService : BaseService() {
 
     private fun markCanceled(downloadInfo: DownloadInfo) {
         downloadInfo.state = DownloadState.CANCELED
-        updateTerminalNotification(downloadInfo, getString(R.string.download_live_canceled))
+        updateTerminalNotification(downloadInfo, getString(R.string.download_cancel))
         scheduleTerminalCleanup(downloadInfo.id)
     }
 
@@ -260,14 +251,7 @@ class DownloadService : BaseService() {
         }
         downloadInfo.state = DownloadState.COMPLETED
         openDownload(downloadId, downloadInfo.fileName)
-        updateTerminalNotification(
-            downloadInfo,
-            if (downloadInfo.isAppUpdate) {
-                getString(R.string.download_live_update_completed)
-            } else {
-                getString(R.string.download_live_completed)
-            }
-        )
+        updateTerminalNotification(downloadInfo, getString(R.string.download_success))
         scheduleTerminalCleanup(downloadId)
     }
 
@@ -298,7 +282,7 @@ class DownloadService : BaseService() {
         }
         downloadInfo.state = DownloadState.FAILED
         updateTerminalNotification(
-            downloadInfo, getString(R.string.download_live_failed) + downloadInfo.failureText
+            downloadInfo, getString(R.string.download_error) + downloadInfo.failureText
         )
         scheduleTerminalCleanup(downloadId)
     }
@@ -416,35 +400,17 @@ class DownloadService : BaseService() {
     }
 
     private fun updateActiveNotification(downloadInfo: DownloadInfo, statusCode: Int) {
-        val criticalText = if (downloadInfo.max > 0) {
-            getString(
-                R.string.download_live_downloading,
-                progressPercent(downloadInfo.progress, downloadInfo.max) ?: 0
-            )
-        } else {
-            getString(R.string.download_live_waiting)
-        }
         val contentText = when (statusCode) {
             DownloadManager.STATUS_PAUSED -> getString(R.string.pause)
             DownloadManager.STATUS_PENDING -> getString(R.string.wait_download)
             DownloadManager.STATUS_RUNNING -> getString(R.string.downloading)
             else -> getString(R.string.unknown_state)
         }
-        downloadInfo.isPromoted = upDownloadNotification(
-            downloadInfo,
-            contentText,
-            criticalText,
-            terminal = false
-        )
+        upDownloadNotification(downloadInfo, contentText, terminal = false)
     }
 
     private fun updateTerminalNotification(downloadInfo: DownloadInfo, statusText: String) {
-        downloadInfo.isPromoted = upDownloadNotification(
-            downloadInfo,
-            statusText,
-            statusText,
-            terminal = true
-        )
+        upDownloadNotification(downloadInfo, statusText, terminal = true)
     }
 
     private fun updateResultNotification(downloadInfo: DownloadInfo) {
@@ -453,13 +419,7 @@ class DownloadService : BaseService() {
             DownloadState.FAILED -> getString(R.string.download_error) + downloadInfo.failureText
             else -> return
         }
-        upDownloadNotification(
-            downloadInfo,
-            statusText,
-            statusText,
-            terminal = false,
-            result = true
-        )
+        upDownloadNotification(downloadInfo, statusText, terminal = false, result = true)
     }
 
     /**
@@ -493,10 +453,9 @@ class DownloadService : BaseService() {
     private fun upDownloadNotification(
         downloadInfo: DownloadInfo,
         contentText: String,
-        criticalText: String,
         terminal: Boolean,
         result: Boolean = false
-    ): Boolean {
+    ) {
         val notificationBuilder = NotificationCompat.Builder(this, AppConst.channelIdDownload)
             .setSmallIcon(R.drawable.ic_download)
             .setSubText(getString(R.string.action_download))
@@ -552,16 +511,6 @@ class DownloadService : BaseService() {
             .apply {
                 if (terminal) setTimeoutAfter(TERMINAL_NOTIFICATION_DURATION)
             }
-        val promoted = notificationBuilder.applyPromotedProgress(
-            this,
-            AppConst.channelIdDownload,
-            eligible = !result,
-            ongoing = !result,
-            max = downloadInfo.max,
-            progress = downloadInfo.progress,
-            criticalText = criticalText,
-            terminal = terminal
-        )
         if (!terminal && !result) {
             notificationBuilder.addAction(
                 R.drawable.ic_stop_black_24dp,
@@ -571,15 +520,18 @@ class DownloadService : BaseService() {
                     putExtra("notificationId", downloadInfo.notificationId)
                 }
             )
-            if (!promoted && downloadInfo.progress < downloadInfo.max) {
-                notificationBuilder.setProgress(downloadInfo.max, downloadInfo.progress, false)
+            if (downloadInfo.max > 0) {
+                notificationBuilder.setProgress(
+                    downloadInfo.max,
+                    downloadInfo.progress.coerceIn(0, downloadInfo.max),
+                    false
+                )
             }
         }
         if (result) {
             notificationBuilder.setAutoCancel(true)
         }
         notificationManager.notify(downloadInfo.notificationId, notificationBuilder.build())
-        return promoted
     }
 
     private fun allocateNotificationId(
@@ -629,7 +581,6 @@ class DownloadService : BaseService() {
         var progress: Int = 0,
         var max: Int = 0,
         var state: DownloadState = DownloadState.ACTIVE,
-        var isPromoted: Boolean = false,
         var failure: String? = null,
         var missingQueries: Int = 0,
         var installIntent: PendingIntent? = null

@@ -15,7 +15,7 @@ class ReadAloudAccessibilityTest {
             .substringBefore("private fun upSeekTimer()")
 
         val pauseLabel = upPlayState.indexOf("R.string.pause")
-        val playLabel = upPlayState.indexOf("R.string.audio_play")
+        val playLabel = upPlayState.indexOf("R.string.resume")
         val tooltipUpdate = upPlayState.indexOf("TooltipCompat.setTooltipText(")
         assertTrue(pauseLabel >= 0)
         assertTrue(playLabel >= 0)

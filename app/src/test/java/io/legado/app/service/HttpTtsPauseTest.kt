@@ -1,6 +1,7 @@
 package io.legado.app.service
 
 import io.legado.app.data.entities.HttpTTS
+import io.legado.app.help.tts.MimoTtsException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,10 +65,18 @@ class HttpTtsPauseTest {
             .substringBefore("override fun onPlayerError")
         val cancelDownload = source.substringAfter("private fun cancelDownloadTask()")
             .substringBefore("private fun invalidatePlaybackSession")
-        val dataSource = source.substringAfter("private fun createDataSourceFactory(")
+        val dataSource = source.substringAfter("private suspend fun openHttpTtsStream(")
             .substringBefore("private fun createDownloader")
         val speakStream = source.substringAfter("private suspend fun getSpeakStream(")
             .substringBefore("private fun md5SpeakFileName")
+        val preDownload = source.substringAfter("private suspend fun preDownloadAudios(")
+            .substringBefore("private fun downloadAndPlayAudiosStream")
+        val downloadAndPlay = source.substringAfter("private fun downloadAndPlayAudios()")
+            .substringBefore("private fun prefetchPageCutoff")
+        val paragraphDownload = source.substringAfter("private fun downloadAndPlayParagraphAudios(")
+            .substringBefore("private suspend fun writeParagraphAudio(")
+        val playerError = source.substringAfter("override fun onPlayerError(")
+            .substringBefore("private fun deleteCurrentSpeakFile")
         val downloaderLoop = source.substringAfter("for (downloader in downloaderChannel) {")
             .substringBefore("activeDownloader.compareAndSet")
         val createSpeakFile = source.substringAfter("private suspend fun createSpeakFile(")
@@ -89,6 +98,30 @@ class HttpTtsPauseTest {
 
         assertTrue(source.contains("private val playbackSessionId = AtomicLong()"))
         assertTrue(source.contains("hasHttpTtsQueueCapacity(exoPlayer.mediaItemCount, requiredSlots)"))
+        assertTrue(source.contains("nextChapterPrefetchWindow("))
+        assertTrue(source.contains("isWithinPrefetchWindow("))
+        assertTrue(source.contains("awaitPrefetchWindow(sessionId) { isHttpPrefetchWindowAllowed(index) }"))
+        assertTrue(source.contains("pendingParagraphPrefetchTarget"))
+        assertTrue(source.contains("getOrCreateSilentFallbackFile()"))
+        assertTrue(downloadAndPlay.contains("audioFile = getOrCreateSilentFallbackFile()"))
+        assertTrue(downloadAndPlay.contains("handlePlaybackFailure(index, e)"))
+        assertTrue(downloadAndPlay.contains("failureStopped = true"))
+        assertTrue(downloadAndPlay.contains("getSpeakFileAsMd5(fileName).delete()"))
+        assertTrue(paragraphDownload.contains("handlePlaybackFailure(index, e)"))
+        assertTrue(paragraphDownload.contains("failureStopped = true"))
+        assertTrue(paragraphDownload.contains("getSpeakFileAsMd5(fileName).delete()"))
+        val preDownloadFailure = preDownload.substringAfter("} else if (!hasSpeakFile(fileName))")
+        assertFalse(preDownloadFailure.contains("createSilentSound(fileName)"))
+        assertTrue(preDownloadFailure.contains("prefetch = true"))
+        assertTrue(speakStream.contains("if (e is CancellationException) throw e"))
+        assertTrue(speakStream.contains("if (MimoCloudTts.isMimoTts(httpTts))"))
+        assertTrue(playerError.contains("error.isMimoTtsFailure() || MimoCloudTts.isMimoTts(ReadAloud.httpTTS)"))
+        assertTrue(playerError.contains("cache.removeResource(key)"))
+        assertTrue(playerError.contains("deleteCurrentSpeakFile()"))
+        assertTrue(playerError.contains("handlePlaybackFailure(failedIndex, error, ahead = false)"))
+        val mimoErrorBranch = playerError.substringAfter("if (error.isMimoTtsFailure() || MimoCloudTts.isMimoTts(ReadAloud.httpTTS)) {")
+            .substringBefore("contentList.getOrNull(nowSpeak)")
+        assertFalse(mimoErrorBranch.contains("seekToNextMediaItem()"))
         assertTrue(source.contains("if (!isSessionActive(sessionId)) return@withContext"))
         assertTrue(source.contains("enqueueMediaItems(sessionId, listOfNotNull(mediaItem, pauseItem))"))
         assertTrue(source.contains("downloaderChannel.close()"))
@@ -105,8 +138,13 @@ class HttpTtsPauseTest {
                 playStop.indexOf("cancelDownloadTask()")
         )
         assertTrue(cancelDownload.contains("activeDownloader.getAndSet(null)?.cancel()"))
-        assertTrue(dataSource.contains("getSpeakStream(httpTts, speakText, sessionId)"))
-        assertTrue(dataSource.contains("isSessionActive(sessionId)"))
+        assertTrue(
+            dataSource.contains("getSpeakStream(") &&
+                dataSource.contains("httpTts, speakText, sessionId") &&
+                dataSource.contains("context = context")
+        )
+        assertTrue(dataSource.contains("prefetch = prefetch"))
+        assertFalse(dataSource.contains("pauseReadAloud()"))
         assertTrue(speakStream.contains("ensureSessionActive(sessionId)"))
         assertTrue(createSpeakFile.contains("downloadCancellable"))
         assertTrue(createSpeakFile.contains("HttpTtsFileCache.write"))
@@ -118,6 +156,120 @@ class HttpTtsPauseTest {
         assertTrue(transition.contains("isCurrentSessionMediaItem(mediaItem)"))
         assertTrue(transition.contains("trimPlayedMediaItems()"))
         assertTrue(transition.contains("isPauseMediaItem(mediaItem)"))
+    }
+
+    @Test
+    fun `http playback skips punctuation only units without silent audio`() {
+        val source = listOf(
+            File("src/main/java/io/legado/app/service/HttpReadAloudService.kt"),
+            File("app/src/main/java/io/legado/app/service/HttpReadAloudService.kt")
+        ).first { it.isFile }.readText().replace("\r\n", "\n")
+        val baseSource = listOf(
+            File("src/main/java/io/legado/app/service/BaseReadAloudService.kt"),
+            File("app/src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+        ).first { it.isFile }.readText().replace("\r\n", "\n")
+
+        assertTrue(baseSource.contains("internal open fun prepareSpeechUnits("))
+        assertTrue(baseSource.contains("prepareSpeechUnits(buildReadAloudSpeechUnits("))
+        assertTrue(source.contains("internal override fun prepareSpeechUnits("))
+        assertTrue(source.contains("filterPunctuationOnlySpeechUnits(units)"))
+        assertTrue(source.contains("private fun normalizeHttpSpeechStart()"))
+        assertTrue(source.contains("if (!normalizeHttpSpeechStart())"))
+        assertFalse(source.contains("阅读段落内容为空，使用无声音频代替"))
+        assertFalse(source.contains("createSilentSound("))
+    }
+
+    @Test
+    fun `playback failure keeps exact paragraph and manual resume retries it`() {
+        val source = listOf(
+            File("src/main/java/io/legado/app/service/HttpReadAloudService.kt"),
+            File("app/src/main/java/io/legado/app/service/HttpReadAloudService.kt")
+        ).first { it.isFile }.readText().replace("\r\n", "\n")
+        val preserve = source.substringAfter("private fun preserveSpeechIndexForRetry(")
+            .substringBefore("private fun failureDetail")
+        val handler = source.substringAfter("private fun handlePlaybackFailure(")
+            .substringBefore("private fun checkPendingAheadFailureReached")
+        val pendingCheck = source.substringAfter("private fun checkPendingAheadFailureReached()")
+            .substringBefore("override fun hasPendingSpeechRetry")
+        val pendingState = source.substringAfter("override fun hasPendingSpeechRetry()")
+            .substringBefore("private fun isParagraphRequestActive")
+        val updateNextPos = source.substringAfter("private fun updateNextPos()")
+            .substringBefore("private fun mediaItemSpeechIndex")
+        val resume = source.substringAfter("override fun resumeReadAloud()")
+            .substringBefore("internal fun updateSpeechPage")
+        val failureAheadBlock = handler.substringAfter("if (ahead && targetIndex > nowSpeak) {")
+            .substringBefore("failedPlaybackIndex = targetIndex")
+
+        assertTrue(preserve.contains("nowSpeak = index"))
+        assertTrue(preserve.contains("paragraphStartPos = 0"))
+        assertTrue(preserve.contains("paragraphStarted(index)"))
+        assertTrue(preserve.contains("upTtsProgress(readAloudNumber)"))
+
+        assertTrue(handlerAheadSetsPending(failureAheadBlock))
+        assertTrue(handler.contains("failedPlaybackIndex = targetIndex"))
+        assertTrue(handler.contains("preserveSpeechIndexForRetry(targetIndex)"))
+        assertTrue(
+            handler.indexOf("failedPlaybackIndex = targetIndex") <
+                handler.indexOf("preserveSpeechIndexForRetry(targetIndex)")
+        )
+        assertTrue(
+            handler.indexOf("preserveSpeechIndexForRetry(targetIndex)") <
+                handler.indexOf("pauseReadAloud()")
+        )
+        assertTrue(handler.contains("已暂停朗读并保留当前段落"))
+        assertTrue(pendingCheck.contains("handlePlaybackFailure(failedIndex, error, ahead = false)"))
+        assertTrue(pendingState.contains("failedPlaybackIndex != null"))
+        assertTrue(pendingState.contains("pendingAheadFailureIndex != null"))
+
+        assertTrue(updateNextPos.contains("if (failedPlaybackIndex != null) return"))
+        assertTrue(
+            updateNextPos.indexOf("if (failedPlaybackIndex != null) return") <
+                updateNextPos.indexOf("paragraphFinished(nowSpeak)")
+        )
+        assertTrue(Regex("""checkPendingAheadFailureReached\(\)""").findAll(updateNextPos).count() >= 2)
+
+        assertTrue(resume.contains("val retryIndex = failedPlaybackIndex"))
+        assertTrue(resume.contains("preserveSpeechIndexForRetry(retryIndex)"))
+        assertTrue(
+            resume.indexOf("preserveSpeechIndexForRetry(retryIndex)") <
+                resume.indexOf("if (pageChanged)")
+        )
+        assertTrue(resume.indexOf("if (pageChanged)") < resume.indexOf("play()"))
+
+        val activitySource = listOf(
+            File("src/main/java/io/legado/app/ui/book/read/ReadBookActivity.kt"),
+            File("app/src/main/java/io/legado/app/ui/book/read/ReadBookActivity.kt")
+        ).first { it.isFile }.readText().replace("\r\n", "\n")
+        val click = activitySource.substringAfter("override fun onClickReadAloud()")
+            .substringBefore("override fun showHelp()")
+        val scrollBranch = click.substringAfter("BaseReadAloudService.pause -> {")
+            .substringBefore("else -> ReadAloud.pause(this)")
+        assertTrue(
+            scrollBranch.contains("ReadBook.isScroll && pageChanged && !BaseReadAloudService.hasPendingSpeechRetry()")
+        )
+        assertTrue(scrollBranch.contains("ReadAloud.resume(this)"))
+
+        val baseSource = listOf(
+            File("src/main/java/io/legado/app/service/BaseReadAloudService.kt"),
+            File("app/src/main/java/io/legado/app/service/BaseReadAloudService.kt")
+        ).first { it.isFile }.readText().replace("\r\n", "\n")
+        assertTrue(baseSource.contains("fun hasPendingSpeechRetry(): Boolean"))
+        assertTrue(baseSource.contains("internal open fun hasPendingSpeechRetry(): Boolean = false"))
+    }
+
+    private fun handlerAheadSetsPending(aheadBlock: String): Boolean =
+        aheadBlock.contains("pendingAheadFailureIndex = targetIndex") &&
+            aheadBlock.contains("pendingAheadFailure = error") &&
+            aheadBlock.contains("return") &&
+            !aheadBlock.contains("failedPlaybackIndex = targetIndex")
+
+    @Test
+    fun `mimo failure detection walks wrapped playback causes`() {
+        val direct = MimoTtsException(retryable = false, message = "MiMo TTS 请求超时")
+        assertTrue(direct.isMimoTtsFailure())
+        assertTrue(RuntimeException("playback", IllegalStateException("loader", direct)).isMimoTtsFailure())
+        assertTrue(java.io.IOException("wrapped MiMo TTS 请求超时").isMimoTtsFailure())
+        assertFalse(java.io.IOException("network").isMimoTtsFailure())
     }
 
     @Test
