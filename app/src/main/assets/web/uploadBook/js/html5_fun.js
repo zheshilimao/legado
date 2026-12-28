@@ -167,10 +167,6 @@
             }, false);
             request.onreadystatechange = function() {
                 if(request.readyState == 4){
-                    if(request.status == 401){
-                        window.location.replace("/login");
-                        return;
-                    }
                     finishUpload(request.status == 200);
                 }
             };

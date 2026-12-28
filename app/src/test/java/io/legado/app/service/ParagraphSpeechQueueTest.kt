@@ -107,22 +107,29 @@ class ParagraphSpeechQueueTest {
     }
 
     @Test
-    fun prefetchRetainsAllChunksOfTenthItemWithoutDownloadingEleventhItem() {
-        val firstNine = (1..9).map { text("item$it", "第${it}段正文", it * 10) }
-        val tenth = text("long", "长段正文".repeat(15), 100)
-        val eleventh = text("eleventh", "下一段正文", 200)
+    fun prefetchRetainsAllChunksOfFifteenthItemWithoutDownloadingSixteenthItem() {
+        val firstFourteen = (1..14).map { text("item$it", "第${it}段正文", it * 10) }
+        val fifteenth = text("long", "长段正文".repeat(15), 150)
+        val sixteenth = text("sixteenth", "下一段正文", 300)
 
-        val queue = ParagraphSpeechQueue.buildPrefetch(firstNine + tenth + eleventh, 4)
+        val queue = ParagraphSpeechQueue.buildPrefetch(firstFourteen + fifteenth + sixteenth, 4)
 
-        assertEquals(10, queue.map { it.item.id }.distinct().size)
-        assertFalse(queue.any { it.item.id == "eleventh" })
+        assertEquals(15, queue.map { it.item.id }.distinct().size)
+        assertFalse(queue.any { it.item.id == "sixteenth" })
         val longChunks = queue.filter { it.item.id == "long" }
         assertTrue(longChunks.size > 10)
-        assertEquals(tenth.text.toString(), longChunks.joinToString("") { it.text })
+        assertEquals(fifteenth.text.toString(), longChunks.joinToString("") { it.text })
         assertEquals(
-            ParagraphSpeechQueue.build(firstNine + tenth, 4),
+            ParagraphSpeechQueue.build(firstFourteen + fifteenth, 4),
             queue
         )
+    }
+
+    @Test
+    fun prefetchStopsAtPageCutoffBeforeReachingItemLimit() {
+        val items = (1..15).map { text("item$it", "第${it}段正文", it * 10) }
+        val queue = ParagraphSpeechQueue.buildPrefetch(items, 100, itemLimit = 15, maxChapterPosition = 60)
+        assertEquals((1..5).map { "item$it" }, queue.map { it.item.id })
     }
 
     @Test

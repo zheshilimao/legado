@@ -15,23 +15,43 @@ import kotlin.math.min
 class InputStreamDataSource(private val supplier: () -> InputStream) : BaseDataSource(false) {
     private var dataSpec: DataSpec? = null
     private var bytesRemaining: Long = 0
+    private var inputStream: InputStream? = null
     private var opened = false
-    private val inputStream by lazy {
-        supplier.invoke()
-    }
 
     @Throws(IOException::class)
     override fun open(dataSpec: DataSpec): Long {
+        if (opened) close()
         this.dataSpec = dataSpec
         transferInitializing(dataSpec)
 
-        inputStream.skip(dataSpec.position)
-
+        var stream: InputStream? = null
+        try {
+            stream = supplier.invoke()
+            skipFully(stream, dataSpec.position)
+        } catch (error: Throwable) {
+            runCatching { stream?.close() }
+            throw error
+        }
+        inputStream = stream
         bytesRemaining = dataSpec.length
-
         opened = true
         transferStarted(dataSpec)
         return bytesRemaining
+    }
+
+    private fun skipFully(input: InputStream, position: Long) {
+        var remaining = position
+        while (remaining > 0) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0) {
+                remaining -= skipped
+                continue
+            }
+            if (input.read() == -1) {
+                throw EOFException("InputStream ended before requested position $position")
+            }
+            remaining--
+        }
     }
 
     override fun getUri(): Uri? = dataSpec?.uri
@@ -40,15 +60,16 @@ class InputStreamDataSource(private val supplier: () -> InputStream) : BaseDataS
     override fun read(buffer: ByteArray, offset: Int, readLength: Int): Int {
         if (readLength == 0) {
             return 0
-        } else if (bytesRemaining == 0L) {
+        }
+        val stream = inputStream ?: throw IOException("DataSource is not open")
+        if (bytesRemaining == 0L) {
             return C.RESULT_END_OF_INPUT
         }
-
         val bytesToRead =
             if (bytesRemaining == C.LENGTH_UNSET.toLong()) readLength
             else min(bytesRemaining, readLength.toLong()).toInt()
 
-        val bytesRead = inputStream.read(buffer, offset, bytesToRead)
+        val bytesRead = stream.read(buffer, offset, bytesToRead)
 
         if (bytesRead == -1) {
             if (bytesRemaining != C.LENGTH_UNSET.toLong()) {
@@ -68,11 +89,14 @@ class InputStreamDataSource(private val supplier: () -> InputStream) : BaseDataS
 
     @Throws(IOException::class)
     override fun close() {
+        val stream = inputStream
+        inputStream = null
         if (!opened) {
+            runCatching { stream?.close() }
             return
         }
         try {
-            inputStream.close()
+            stream?.close()
         } finally {
             opened = false
             transferEnded()

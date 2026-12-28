@@ -53,8 +53,6 @@ import io.legado.app.help.source.SourceHelp
 import io.legado.app.help.storage.Backup
 import io.legado.app.lib.theme.WallpaperTheme
 import io.legado.app.model.BookCover
-import io.legado.app.model.AutoTask
-import io.legado.app.service.AutoTaskScheduler
 import io.legado.app.ui.main.bookshelf.BookListImportCoordinator
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.LogUtils
@@ -89,7 +87,7 @@ class App : Application() {
         registerActivityLifecycleCallbacks(LifecycleHelp)
         defaultSharedPreferences.registerOnSharedPreferenceChangeListener(AppConfig)
         initRhino()
-        // The first resumed activity may immediately start a foreground Web or MCP service.
+        // The first resumed activity may immediately start a foreground Web service.
         runCatching { createNotificationChannels() }
             .onFailure { AppLog.put("创建通知渠道失败", it) }
         Coroutine.async {
@@ -137,8 +135,6 @@ class App : Application() {
             }
             //调整排序序号
             SourceHelp.adjustSortNumber()
-            AutoTask.all()
-            AutoTaskScheduler.refresh(this@App)
             //同步阅读记录
             if (AppConfig.syncBookProgress) {
                 AppWebDav.downloadAllBookProgress()

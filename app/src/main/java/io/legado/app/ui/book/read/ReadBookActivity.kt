@@ -3165,10 +3165,11 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
 
             BaseReadAloudService.pause -> {
-                if (ReadBook.isScroll && pageChanged) {
+                if (ReadBook.isScroll && pageChanged && !BaseReadAloudService.hasPendingSpeechRetry()) {
                     pageChanged = false
                     readAloudFromVisiblePosition(rewindToSentenceStart = AppConfig.readAloudStartAtSentence)
                 } else {
+                    if (BaseReadAloudService.hasPendingSpeechRetry()) pageChanged = false
                     ReadAloud.resume(this)
                 }
             }

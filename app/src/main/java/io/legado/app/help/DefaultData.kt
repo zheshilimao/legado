@@ -23,11 +23,11 @@ import java.io.File
 object DefaultData {
 
     fun upVersion() {
-        if (LocalConfig.versionCode < AppConst.appInfo.versionCode) {
-            Coroutine.async {
-                if (LocalConfig.needUpHttpTTS) {
-                    importDefaultHttpTTS()
-                }
+        Coroutine.async {
+            if (LocalConfig.needUpHttpTTS) {
+                importDefaultHttpTTS()
+            }
+            if (LocalConfig.versionCode < AppConst.appInfo.versionCode) {
                 if (LocalConfig.needUpTxtTocRule) {
                     importDefaultTocRules()
                 }
@@ -37,9 +37,9 @@ object DefaultData {
                 if (LocalConfig.needUpDictRule) {
                     importDefaultDictRules()
                 }
-            }.onError {
-                it.printOnDebug()
             }
+        }.onError {
+            it.printOnDebug()
         }
     }
 

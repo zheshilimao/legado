@@ -6,7 +6,6 @@ import fi.iki.elonen.NanoWSD
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.model.Debug
-import io.legado.app.web.WebAccess
 import io.legado.app.utils.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.Dispatchers.IO
@@ -17,8 +16,8 @@ import java.io.IOException
 /**
  * web端订阅源调试
  */
-internal class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession, access: WebAccess) :
-    AuthenticatedWebSocket(handshakeRequest, access),
+internal class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
+    AuthenticatedWebSocket(handshakeRequest),
     Debug.Callback {
 
     private val notPrintState = arrayOf(10, 20, 30, 40)

@@ -1,6 +1,7 @@
 package io.legado.app.service
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -237,6 +238,31 @@ class ReadAloudSpeechUnitsTest {
         assertEquals(listOf(0, 2, 6), pages.map { it.chapterPosition })
         assertEquals(1, pages.speechUnitIndexAt(2))
         assertEquals(2, pages.speechUnitIndexAt(4))
+    }
+
+    @Test
+    fun httpPrefetchTextsDefaultsToFifteenLinesAndHonorsExplicitLimit() {
+        val text = (1..20).joinToString("\n") { "第${it}段" }
+        assertEquals((1..15).map { "第${it}段" }, httpPrefetchTexts(text, includeTail = true))
+        assertEquals((1..15).map { "第${it}段" }, httpPrefetchTexts(text, includeTail = false))
+        assertEquals((1..4).map { "第${it}段" }, httpPrefetchTexts(text, includeTail = true, limit = 4))
+        assertTrue(httpPrefetchTexts(text, includeTail = true, limit = 0).isEmpty())
+    }
+
+    @Test
+    fun `http speech skips punctuation only lines instead of playing silence`() {
+        val text = "第一段。\n　　……\n！？！\n第二段。"
+        val units = splitReadAloudSpeechText(text)
+        assertEquals(4, units.size)
+        val filtered = filterPunctuationOnlySpeechUnits(units)
+        assertEquals(listOf("第一段。", "第二段。"), filtered.map { it.text })
+        assertEquals(listOf(0, text.indexOf("第二段")), filtered.map { it.chapterPosition })
+        assertEquals(listOf("第一段。", "第二段。"),
+            httpPrefetchTexts(text, includeTail = true))
+        assertTrue(httpPrefetchTexts("……\n  \n！？！", includeTail = true).isEmpty())
+        assertTrue(isSpeakableHttpTtsText("甲……"))
+        assertFalse(isSpeakableHttpTtsText("……"))
+        assertFalse(isSpeakableHttpTtsText(" \u3000 "))
     }
 
     @Test

@@ -13,7 +13,6 @@ import io.legado.app.constant.AppLog
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
-import io.legado.app.data.entities.AutoTaskRule
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookHighlight
@@ -54,10 +53,8 @@ import io.legado.app.ui.main.bookshelf.BookListImportCoordinator
 import io.legado.app.help.http.CookieStore
 import io.legado.app.lib.theme.WallpaperTheme
 import io.legado.app.model.VideoPlay.VIDEO_PREF_NAME
-import io.legado.app.model.AutoTask
 import io.legado.app.model.BookCover
 import io.legado.app.model.localBook.LocalBook
-import io.legado.app.service.AutoTaskScheduler
 import io.legado.app.ui.font.installFontFile
 import io.legado.app.utils.ACache
 import io.legado.app.utils.FileUtils
@@ -302,7 +299,6 @@ object Restore {
         } else {
             null
         }
-        val restoredAutoTasks = fileToListT<AutoTaskRule>(path, "autoTask.json")
         // 校验完成后停止后台导入；仅在恢复成功后清理仍存在的占位书。
         if (restoredBooks.isNotEmpty()) BookListImportCoordinator.cancelAllImports()
         val fontPaths = if (BackupConfig.ignoreReadConfig) emptyMap() else {
@@ -630,8 +626,7 @@ object Restore {
             if (BackupConfig.keyIsNotIgnore(PreferKey.coverFont) && PreferKey.coverFont !in map) {
                 edit.remove(PreferKey.coverFont)
             }
-            if (PreferKey.myMoreItems !in map) edit.remove(PreferKey.myMoreItems)
-            if (PreferKey.autoBackup !in map) edit.putBoolean(PreferKey.autoBackup, true)
+            if (PreferKey.autoBackup !in map) edit.putBoolean(PreferKey.autoBackup, false)
             if (PreferKey.autoBackupWebDav !in map) edit.putBoolean(PreferKey.autoBackupWebDav, true)
             if (PreferKey.autoBackupIntervalDays !in map) edit.putInt(PreferKey.autoBackupIntervalDays, 1)
             if ("readRecordSimpleLayout" !in map) edit.putBoolean("readRecordSimpleLayout", true)
@@ -706,14 +701,8 @@ object Restore {
         coverRestoreResult.getOrThrow()
         restoreBackupMediaDirectory(File(path), appCtx.externalFiles, readRecordCoverDirectory).getOrThrow()
         backgroundRestoreResult?.getOrThrow()
-        if (!restoredAutoTasks.isNullOrEmpty()) {
-            AutoTask.replaceRules(restoredAutoTasks) {
-                appDb.autoTaskRuleDao.upsert(*restoredAutoTasks.toTypedArray())
-            }
-        }
         if (!lanTransfer) BackupConfig.restoreIgnoreConfig(restoredIgnoreConfig)
         restoredPreferences?.let(BackupConfig::restoreContentSelection)
-        AutoTaskScheduler.refresh(appCtx)
         appCtx.toastOnUi(R.string.restore_success)
         withContext(Main) {
             delay(100)

@@ -124,21 +124,12 @@ object BackupConfig {
         PreferKey.defaultBookTreeUri,
         PreferKey.webDavDeviceName,
         PreferKey.webDavBookAutoRestore,
-        // Only the user on this device can change Web service access and token export.
-        PreferKey.jsSourceApiToken,
-        PreferKey.jsSourceApiTokenManual,
-        PreferKey.jsSourceApiTokenRequired,
+        // Only the user on this device can change Web service access.
         PreferKey.webDangerousOps,
         PreferKey.webLanAccess,
-        PreferKey.webAuthEnabled,
-        PreferKey.webSessionMinutes,
-        PreferKey.webTokenMirror,
         PreferKey.launcherIcon,
         PreferKey.bitmapCacheSize,
         PreferKey.webService,
-        PreferKey.mcpService,
-        PreferKey.webServiceAutoStart,
-        PreferKey.mcpServiceAutoStart,
         PreferKey.webServiceWakeLock,
         PreferKey.readAloudWakeLock,
         PreferKey.audioPlayWakeLock

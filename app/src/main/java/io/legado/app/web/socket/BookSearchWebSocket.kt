@@ -10,7 +10,6 @@ import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJson
-import io.legado.app.web.WebAccess
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -18,8 +17,8 @@ import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import java.io.IOException
 
-internal class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession, access: WebAccess) :
-    AuthenticatedWebSocket(handshakeRequest, access),
+internal class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
+    AuthenticatedWebSocket(handshakeRequest),
     SearchModel.CallBack {
 
     private val normalClosure = NanoWSD.WebSocketFrame.CloseCode.NormalClosure

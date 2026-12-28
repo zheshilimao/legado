@@ -21,7 +21,7 @@ class JsonImportTypeTest {
         assertEquals("dictRule", jsonImportType(mapOf("name" to "词典", "showRule" to "r")))
         assertEquals("txtRule", jsonImportType(mapOf("name" to "目录", "rule" to "r")))
         assertEquals("replaceRule", jsonImportType(mapOf("name" to "替换", "pattern" to "p")))
-        assertEquals("autoTask", jsonImportType(mapOf("cron" to "* * * * *", "script" to "")))
+        assertNull(jsonImportType(mapOf("cron" to "* * * * *", "script" to "")))
         assertEquals("bookSource", jsonImportType(mapOf("bookSourceUrl" to "u")))
         assertEquals("rssSource", jsonImportType(mapOf("sourceUrl" to "u")))
         assertEquals("theme", jsonImportType(mapOf("themeName" to "t")))
@@ -32,13 +32,13 @@ class JsonImportTypeTest {
     @Test
     fun readFirstJsonObjectSupportsArrayAndObject() {
         val array = """[{"name":"书名","author":"作者"}]"""
-        val single = """{"cron":"* * * * *","script":"return 1"}"""
+        val single = """{"themeName":"theme"}"""
         assertEquals(
             "bookshelf",
             readFirstJsonObject(ByteArrayInputStream(array.toByteArray()))?.let(::jsonImportType)
         )
         assertEquals(
-            "autoTask",
+            "theme",
             readFirstJsonObject(ByteArrayInputStream(single.toByteArray()))?.let(::jsonImportType)
         )
         assertNull(readFirstJsonObject(ByteArrayInputStream("not json".toByteArray())))

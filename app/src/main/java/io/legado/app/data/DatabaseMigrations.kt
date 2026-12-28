@@ -31,6 +31,7 @@ object DatabaseMigrations {
 
     private val migration_113_114 = object : Migration(113, 114) {
         override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS `auto_task_rules`")
             db.execSQL(
                 """CREATE TABLE IF NOT EXISTS `source_similarity_filter_records` (
                 `bookSourceUrl` TEXT NOT NULL,

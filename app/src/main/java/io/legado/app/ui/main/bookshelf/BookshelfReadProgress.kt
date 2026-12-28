@@ -25,7 +25,7 @@ fun BadgeView.updateBookshelfUnread(book: Book) {
     setBadgeCount(unread)
     // 已读到末章时只显示更新圆点，不虚增未读章数。
     if (updated && unread == 0 && book.durChapterIndex > 0 && !book.isLocal && !book.readSimulating()) {
-        contentDescription = context.getString(R.string.auto_task_book_update_title, book.name)
+        contentDescription = context.getString(R.string.bookshelf_book_updated, book.name)
         visible()
     } else {
         contentDescription = null

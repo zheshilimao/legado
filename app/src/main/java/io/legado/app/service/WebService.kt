@@ -18,9 +18,7 @@ import io.legado.app.constant.NotificationId
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.receiver.NetworkChangedListener
-import io.legado.app.utils.applyPromotedProgress
 import io.legado.app.utils.getPrefBoolean
-import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.sendToClip
@@ -32,22 +30,19 @@ import io.legado.app.utils.toastOnUi
 import io.legado.app.web.HttpServer
 import io.legado.app.web.WebAccess
 import io.legado.app.web.WebSocketServer
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.connectivityManager
 import splitties.systemservices.powerManager
 import splitties.systemservices.wifiManager
-import splitties.systemservices.notificationManager
 import java.io.IOException
 import java.net.Inet4Address
 
 class WebService : BaseService() {
 
     companion object {
-        private const val TERMINAL_NOTIFICATION_DURATION = 4_500L
         private const val LOOPBACK = "127.0.0.1"
+        const val DEFAULT_PORT = 1122
 
         var isRun = false
         var hostAddress = ""
@@ -98,14 +93,12 @@ class WebService : BaseService() {
     private var notificationList = mutableListOf(appCtx.getString(R.string.service_starting))
     @Volatile
     private var stopping = false
-    private var terminalStopJob: Job? = null
     private val networkChangedListener by lazy {
         NetworkChangedListener(this, includeDetailedChanges = true)
     }
 
     @SuppressLint("WakelockTimeout")
     override fun onCreate() {
-        ServiceAutoStart.process.web.skip()
         super.onCreate()
         stopping = false
         if (useWakeLock) {
@@ -134,10 +127,7 @@ class WebService : BaseService() {
             }
 
             else -> {
-                terminalStopJob?.cancel()
-                terminalStopJob = null
                 stopping = false
-                AppConfig.onServiceStartToken()
                 upWebServer()
             }
         }
@@ -145,8 +135,6 @@ class WebService : BaseService() {
     }
 
     override fun onDestroy() {
-        terminalStopJob?.cancel()
-        terminalStopJob = null
         stopping = true
         super.onDestroy()
         if (useWakeLock) {
@@ -169,18 +157,7 @@ class WebService : BaseService() {
         hostAddress = ""
         postEvent(EventBus.WEB_SERVICE, "")
         upTile(false)
-        val (builder, promoted) = createNotification(terminal = true)
-        if (!promoted) {
-            stopSelf()
-            return
-        }
-        startForeground(NotificationId.WebService, builder.build())
-        terminalStopJob?.cancel()
-        terminalStopJob = lifecycleScope.launch {
-            delay(TERMINAL_NOTIFICATION_DURATION)
-            notificationManager.cancel(NotificationId.WebService)
-            stopSelf()
-        }
+        stopSelf()
     }
 
     private fun stopServers() {
@@ -197,7 +174,7 @@ class WebService : BaseService() {
     }
 
     private fun listenAddress(): String {
-        if (!ServiceAutoStart.preferences(this).getBoolean(PreferKey.webLanAccess, true)) return LOOPBACK
+        if (!AppConfig.webLanAccess) return LOOPBACK
         val network = connectivityManager.activeNetwork ?: return LOOPBACK
         val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return LOOPBACK
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
@@ -213,13 +190,7 @@ class WebService : BaseService() {
     private fun upWebServer() {
         if (stopping) return
         stopServers()
-        val loginEnabled = ServiceAutoStart.preferences(this).getBoolean(PreferKey.webAuthEnabled, false)
-        val guard = WebAccess(
-            listenAddress(), getPort(),
-            lifetimeSeconds = if (loginEnabled) AppConfig.webSessionMinutes * 60 else 0,
-            loginEnabled = loginEnabled,
-            sourceProtection = { AppConfig.jsSourceApiTokenRequired },
-        )
+        val guard = WebAccess(listenAddress(), DEFAULT_PORT)
         access = guard
         httpServer = HttpServer(guard)
         webSocketServer = WebSocketServer(guard)
@@ -239,58 +210,28 @@ class WebService : BaseService() {
         }
     }
 
-    private fun getPort(): Int {
-        var port = getPrefInt(PreferKey.webPort, 1122)
-        if (port !in 1024..65530) {
-            port = 1122
-        }
-        return port
-    }
-
     /**
      * 更新通知
      */
     override fun startForegroundNotification() {
-        val (builder, _) = createNotification(terminal = stopping)
-        startForeground(NotificationId.WebService, builder.build())
+        startForeground(NotificationId.WebService, createNotification().build())
     }
 
-    private fun createNotification(terminal: Boolean = false): Pair<NotificationCompat.Builder, Boolean> {
-        val statusText = getString(
-            if (terminal) R.string.web_service_live_stopped else R.string.web_service_live_started
-        )
-        val builder = NotificationCompat.Builder(this, AppConst.channelIdWeb)
+    private fun createNotification(): NotificationCompat.Builder {
+        return NotificationCompat.Builder(this, AppConst.channelIdWeb)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSmallIcon(R.drawable.ic_web_service_noti)
-            .setOngoing(!terminal)
-            .setContentTitle(statusText)
+            .setOngoing(true)
+            .setContentTitle(getString(R.string.web_service))
             .setContentText(notificationList.joinToString("\n"))
             .setContentIntent(
                 servicePendingIntent<WebService>("copyHostAddress")
             )
-        val promoted = builder.applyPromotedProgress(
-            this,
-            AppConst.channelIdWeb,
-            eligible = terminal || httpServer?.isAlive == true,
-            ongoing = true,
-            max = 0,
-            progress = 0,
-            criticalText = statusText,
-            terminal = terminal
-        )
-        if (!promoted) {
-            builder.setContentTitle(getString(R.string.web_service))
-        }
-        if (!terminal) {
-            builder.addAction(
+            .addAction(
                 R.drawable.ic_stop_black_24dp,
                 getString(R.string.cancel),
                 servicePendingIntent<WebService>(IntentAction.stop)
             )
-        } else if (promoted) {
-            builder.setTimeoutAfter(TERMINAL_NOTIFICATION_DURATION)
-        }
-        return builder to promoted
     }
 
     @SuppressLint("ObsoleteSdkInt")

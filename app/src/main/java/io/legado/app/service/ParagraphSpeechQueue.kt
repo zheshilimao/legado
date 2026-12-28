@@ -47,11 +47,13 @@ internal object ParagraphSpeechQueue {
     fun buildPrefetch(
         items: List<ParagraphItem>,
         maxInputLength: Int,
-        itemLimit: Int = NEXT_CHAPTER_TTS_PREFETCH_ITEM_LIMIT
+        itemLimit: Int = TTS_PREFETCH_SEGMENT_LIMIT,
+        maxChapterPosition: Int? = null,
     ): List<ParagraphSpeechItem> {
         require(maxInputLength >= 2)
         require(itemLimit >= 0)
         return items.asSequence()
+            .filter { maxChapterPosition == null || it.chapterPosition < maxChapterPosition }
             .map { build(listOf(it), maxInputLength) }
             .filter { it.isNotEmpty() }
             .take(itemLimit)

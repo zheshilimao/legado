@@ -23,13 +23,13 @@ internal class WebSocketServer(private val access: WebAccess) : NanoWSD(access.a
         WebService.serve()
         return when (handshake.uri) {
             "/bookSourceDebug" -> {
-                BookSourceDebugWebSocket(handshake, access)
+                BookSourceDebugWebSocket(handshake)
             }
             "/rssSourceDebug" -> {
-                RssSourceDebugWebSocket(handshake, access)
+                RssSourceDebugWebSocket(handshake)
             }
             "/searchBook" -> {
-                BookSearchWebSocket(handshake, access)
+                BookSearchWebSocket(handshake)
             }
             else -> null
         }

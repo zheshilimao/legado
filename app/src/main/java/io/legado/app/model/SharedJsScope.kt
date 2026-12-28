@@ -7,7 +7,6 @@ import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import io.legado.app.constant.AppLog
 import io.legado.app.exception.NoStackTraceException
-import io.legado.app.help.http.TaskCookieStore
 import io.legado.app.help.http.newCallStrResponse
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.utils.ACache
@@ -101,40 +100,21 @@ object SharedJsScope {
         return true
     }
 
-    fun getScope(jsLib: String?, coroutineContext: CoroutineContext?): ScriptBindings? =
-        getScope(jsLib, coroutineContext, null)
-
-    internal fun getScope(
-        jsLib: String?, coroutineContext: CoroutineContext?, task: TaskCookieStore?
-    ): ScriptBindings? {
+    fun getScope(jsLib: String?, coroutineContext: CoroutineContext?): ScriptBindings? {
         if (jsLib.isNullOrBlank()) {
             return null
         }
         val key = MD5Utils.md5Encode(jsLib)
-        // A warm task need not wait for another task downloading the same library.
-        if (task == null) {
-            getCachedScope(key)?.let { return it }
-        } else {
-            task.librarySlot(key).bindings?.let { return it }
-        }
+        getCachedScope(key)?.let { return it }
         val creationLock = acquireScopeCreationLock(scopeCreationLocks, key)
         try {
             return synchronized(creationLock.monitor) {
-                // Explicit globals are only one source of state. The evaluated library
-                // also owns mutable objects and closures, so isolate its parent too.
-                val slot = task?.librarySlot(key)
-                val cached = if (slot == null) getCachedScope(key) else slot.bindings
-                cached ?: createScope().also { scope ->
+                getCachedScope(key) ?: createScope().also { scope ->
                     installCryptoJs(scope, coroutineContext)
                     evaluateJsLib(jsLib, scope, coroutineContext)
                     preventExtensions(scope)
-                    if (slot != null) {
-                        scope.attachPrivateGlobal()
-                        slot.bindings = scope
-                    } else {
-                        synchronized(scopeLock) {
-                            scopeMap.put(key, WeakReference(scope))
-                        }
+                    synchronized(scopeLock) {
+                        scopeMap.put(key, WeakReference(scope))
                     }
                 }
             }
@@ -143,9 +123,7 @@ object SharedJsScope {
         }
     }
 
-    fun remove(jsLib: String?) = remove(jsLib, null)
-
-    internal fun remove(jsLib: String?, task: TaskCookieStore?) {
+    fun remove(jsLib: String?) {
         if (jsLib.isNullOrBlank()) {
             return
         }
@@ -153,14 +131,12 @@ object SharedJsScope {
         val creationLock = acquireScopeCreationLock(scopeCreationLocks, key)
         try {
             synchronized(creationLock.monitor) {
-                if (task != null && !task.clearLibrary(key)) return
                 parseJsLibMap(jsLib)?.values?.forEach { value ->
                     if (value.isAbsUrl()) {
                         val fileName = MD5Utils.md5Encode(value)
                         aCache.remove(fileName)
                     }
                 }
-                if (task != null) return
                 synchronized(scopeLock) {
                     scopeMap.remove(key)
                 }

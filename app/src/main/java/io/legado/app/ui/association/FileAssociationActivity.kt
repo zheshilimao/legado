@@ -14,7 +14,6 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
-import io.legado.app.ui.autoTask.ImportAutoTaskDialog
 import io.legado.app.ui.book.import.showBookSaveFolderDialog
 import io.legado.app.ui.main.bookshelf.ImportBookListDialog
 import io.legado.app.ui.file.HandleFileContract
@@ -90,7 +89,6 @@ class FileAssociationActivity :
                 "theme" -> showDialogFragment(ImportThemeDialog(it.second, true))
                 "txtRule" -> showDialogFragment(ImportTxtTocRuleDialog(it.second, true))
                 "dictRule" -> showDialogFragment(ImportDictRuleDialog(it.second, true))
-                "autoTask" -> showDialogFragment(ImportAutoTaskDialog(it.second, true))
                 "bookshelf" -> viewModel.importData("bookshelf", it.second)
                 "backup" -> showDialogFragment(ImportDataDialog("backup", it.second))
             }
