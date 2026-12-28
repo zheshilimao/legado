@@ -13,16 +13,10 @@ import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
-import okio.ByteString.Companion.encodeUtf8
-import java.security.MessageDigest
 
 object BookSourceController {
 
     private const val JS_SOURCE_SAVE_TIMEOUT_MILLIS = 30_000L
-    private const val JS_SOURCE_TOKEN_HEADER = "x-legado-token"
-    private const val JS_SOURCE_WEBSOCKET_PROTOCOL_HEADER = "sec-websocket-protocol"
-    private const val JS_SOURCE_WEBSOCKET_PROTOCOL = "legado"
-    private const val JS_SOURCE_WEBSOCKET_PROTOCOL_PREFIX = "legado.token."
 
     val sources: ReturnData
         get() {
@@ -111,46 +105,6 @@ object BookSourceController {
             return returnData.setErrorMsg("JS源脚本不能超过 1 MiB")
         }
         return null
-    }
-
-    internal fun hasValidJsSourceApiToken(
-        headers: Map<String, String>,
-        configuredToken: String?,
-    ): Boolean {
-        return matchesJsSourceApiToken(configuredToken, headers.header(JS_SOURCE_TOKEN_HEADER))
-    }
-
-    internal fun hasValidJsSourceWebSocketProtocol(
-        headers: Map<String, String>,
-        configuredToken: String?,
-    ): Boolean {
-        val protocols = headers.header(JS_SOURCE_WEBSOCKET_PROTOCOL_HEADER)
-            ?.split(',')
-            ?.map(String::trim)
-            ?: return false
-        val expected = jsSourceWebSocketProtocol(configuredToken) ?: return false
-        if (protocols.size != 2 || protocols.first() != JS_SOURCE_WEBSOCKET_PROTOCOL) {
-            return false
-        }
-        val actual = protocols.last()
-        return MessageDigest.isEqual(
-            expected.toByteArray(Charsets.UTF_8),
-            actual.toByteArray(Charsets.UTF_8),
-        )
-    }
-
-    internal fun jsSourceWebSocketProtocol(token: String?): String? {
-        val normalizedToken = token?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val encodedToken = normalizedToken.encodeUtf8().base64Url().trimEnd('=')
-        return JS_SOURCE_WEBSOCKET_PROTOCOL_PREFIX + encodedToken
-    }
-
-    internal fun matchesJsSourceApiToken(expected: String?, actual: String?): Boolean {
-        if (expected.isNullOrBlank() || actual == null) return false
-        return MessageDigest.isEqual(
-            expected.toByteArray(Charsets.UTF_8),
-            actual.toByteArray(Charsets.UTF_8),
-        )
     }
 
     private fun Map<String, String>.header(name: String): String? {

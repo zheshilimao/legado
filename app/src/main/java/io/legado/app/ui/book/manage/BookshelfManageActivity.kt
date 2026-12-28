@@ -7,7 +7,6 @@ import android.view.MenuItem
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +31,6 @@ import io.legado.app.help.config.LocalConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
-import io.legado.app.model.AutoTask
 import io.legado.app.ui.book.group.GroupManageDialog
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.BookInfoActivity
@@ -47,7 +45,6 @@ import io.legado.app.ui.widget.recycler.ItemTouchCallback
 import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.cnCompare
-import io.legado.app.utils.CronSchedule
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.postEvent
@@ -361,7 +358,6 @@ class BookshelfManageActivity :
             R.id.menu_restore_source_covers -> alertRestoreSourceCovers()
             R.id.menu_check_selected_interval -> adapter.checkSelectedInterval()
             R.id.menu_update_toc -> updateBooksToc()
-            R.id.menu_create_book_update_tasks -> showCreateBookUpdateTasksDialog()
             R.id.menu_export_selected_book_list -> viewModel.exportBookList(adapter.selection) { file ->
                 exportDir.launch {
                     mode = HandleFileContract.EXPORT
@@ -428,41 +424,6 @@ class BookshelfManageActivity :
                 viewModel.restoreSourceCovers(adapter.selection)
             }
             noButton()
-        }
-    }
-
-    private fun showCreateBookUpdateTasksDialog() {
-        val selectedBooks = filterBooksForTocUpdate(adapter.selection)
-        if (selectedBooks.isEmpty()) {
-            toastOnUi(R.string.no_book_can_update)
-            return
-        }
-        val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-            editView.hint = getString(R.string.auto_task_cron_hint)
-            editView.setText(AutoTask.DEFAULT_CRON)
-        }
-        val dialog = alert(titleResource = R.string.create_book_update_task) {
-            customView { alertBinding.root }
-            okButton()
-            cancelButton()
-        }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val cron = alertBinding.editView.text?.toString()?.trim().orEmpty()
-            if (CronSchedule.parse(cron) == null) {
-                alertBinding.editView.error = getString(R.string.auto_task_cron_invalid)
-                return@setOnClickListener
-            }
-            lifecycleScope.launch(IO) {
-                val tasks = AutoTask.buildBookUpdateTasks(
-                    books = selectedBooks,
-                    existingTasks = AutoTask.all(),
-                    cron = cron,
-                    nameOf = { getString(R.string.auto_task_book_update_name, it.name) }
-                )
-                AutoTask.importRules(tasks, this@BookshelfManageActivity)
-                toastOnUi(R.string.success)
-            }
-            dialog.dismiss()
         }
     }
 

@@ -66,6 +66,13 @@
             android:key="streamReadAloudAudio"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="readAloudContext"
+            android:summary="@string/read_aloud_context_summary"
+            android:title="@string/read_aloud_context"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.NameListPreference
             android:key="readAloudStart"
             android:title="@string/read_aloud_start"

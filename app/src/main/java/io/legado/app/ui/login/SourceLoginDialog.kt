@@ -1,14 +1,18 @@
 package io.legado.app.ui.login
 
 import android.annotation.SuppressLint
+import android.content.ContentResolver
 import android.content.DialogInterface
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.setPadding
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -17,11 +21,15 @@ import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BaseSource
+import io.legado.app.data.entities.HttpTTS
 import io.legado.app.data.entities.rule.RowUi
 import io.legado.app.databinding.DialogLoginBinding
 import io.legado.app.databinding.ItemFilletTextBinding
+import io.legado.app.databinding.ItemMimoVoiceImportBinding
 import io.legado.app.databinding.ItemSourceEditBinding
 import io.legado.app.databinding.ItemSelectorSingleBinding
+import io.legado.app.help.tts.MimoCloudTts
+import io.legado.app.help.tts.MimoTtsException
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.jsSource.JsSourceEngine
@@ -47,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import splitties.init.appCtx
 import kotlin.text.lastIndexOf
 import kotlin.text.startsWith
@@ -87,6 +96,11 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
             viewModel.bookType,
             this
         )
+    }
+
+    private var mimoVoiceImportBinding: ItemMimoVoiceImportBinding? = null
+    private val mimoAudioPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) importMimoVoiceCloneSample(uri)
     }
 
     private var initHandler = false
@@ -170,6 +184,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                 }
             }
             viewModel.loginInfo = newLoginInfo
+            viewModel.source?.let(::syncMimoVoiceImport)
             return
         }
         val loginInfo = viewModel.loginInfo
@@ -215,6 +230,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                 loginInfo[key] = value ?: ""
             }
         }
+        viewModel.source?.let(::syncMimoVoiceImport)
     }
 
     override fun onStart() {
@@ -271,6 +287,11 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
         if (!deltaUp) {
             binding.flexbox.removeAllViews()
             rowUiName.clear()
+        } else {
+            binding.flexbox.findViewById<View>(R.id.mimo_voice_import_container)?.let {
+                binding.flexbox.removeView(it)
+            }
+            mimoVoiceImportBinding = null
         }
         rowUis?.forEachIndexed { index, rowUi ->
             val type = rowUi.type
@@ -477,6 +498,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                             }
                             hasChange = true
                             loginInfo[name] = chars[position]
+                            syncMimoVoiceImport(source)
                             if (action != null) {
                                 handleButtonClick(source, action, name, false)
                             }
@@ -657,6 +679,169 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                 rowUiName.subList(newRowUiSize, rowUiName.size).clear()
             }
         }
+        syncMimoVoiceImport(source)
+    }
+
+    private fun isMimoBuiltinSource(source: BaseSource): Boolean {
+        return source is HttpTTS && source.id == MimoCloudTts.BUILTIN_ID
+    }
+
+    private fun syncMimoVoiceImport(source: BaseSource) {
+        val flexbox = binding.flexbox
+        val existing = flexbox.findViewById<View>(R.id.mimo_voice_import_container)
+        if (!isMimoBuiltinSource(source)) {
+            existing?.let(flexbox::removeView)
+            mimoVoiceImportBinding = null
+            return
+        }
+        val importBinding = if (existing != null) {
+            ItemMimoVoiceImportBinding.bind(existing)
+        } else {
+            ItemMimoVoiceImportBinding.inflate(layoutInflater, flexbox, false).also {
+                val customVoiceIndex = rowUis?.indexOfFirst { row -> row.name == MimoCloudTts.KEY_CUSTOM_VOICE } ?: -1
+                val insertIndex = if (customVoiceIndex >= 0) {
+                    (customVoiceIndex + 1).coerceAtMost(flexbox.childCount)
+                } else {
+                    flexbox.childCount
+                }
+                flexbox.addView(it.root, insertIndex)
+            }
+        }
+        mimoVoiceImportBinding = importBinding
+        val loginInfo = viewModel.loginInfo
+        val model = loginInfo[MimoCloudTts.KEY_MODEL]?.trim().orEmpty()
+            .ifEmpty { MimoCloudTts.MODEL_PRESET }
+        val isClone = model == MimoCloudTts.MODEL_CLONE
+        val sampleFileRef = loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_FILE]?.trim().orEmpty()
+        val hasFileSample = sampleFileRef.isNotBlank() && MimoCloudTts.hasVoiceCloneSample(sampleFileRef)
+        val legacySample = loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE]?.trim().orEmpty()
+            .ifEmpty { loginInfo[MimoCloudTts.KEY_CUSTOM_VOICE]?.trim().orEmpty() }
+            .takeIf { it.startsWith("data:audio", ignoreCase = true) && MimoCloudTts.isVoiceCloneSample(it) }
+        val hasSample = hasFileSample || legacySample != null
+        importBinding.tvImportVoice.text = when {
+            isClone && hasFileSample -> {
+                val name = loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_NAME]?.trim().orEmpty()
+                    .ifEmpty { "已导入音频" }
+                val sizeKb = loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_SIZE]?.trim().orEmpty()
+                    .ifEmpty { null }
+                "已选择：$name${sizeKb?.let { "（约 $it KB）" }.orEmpty()} · 点击重新选择"
+            }
+            isClone && legacySample != null ->
+                "已选择：音频样本（约 ${MimoCloudTts.voiceCloneSampleSizeKb(legacySample)} KB）· 点击重新选择"
+            else -> "导入音频（voiceclone 必填）"
+        }
+        importBinding.tvImportVoiceHint.text =
+            "支持导入编码后不超过10 MB的mp3/wav音色文件（voiceclone模型必填）"
+        importBinding.tvImportVoice.setOnClickListener {
+            val currentModel = viewModel.loginInfo[MimoCloudTts.KEY_MODEL]?.trim().orEmpty()
+                .ifEmpty { MimoCloudTts.MODEL_PRESET }
+            if (currentModel != MimoCloudTts.MODEL_CLONE) {
+                context?.toastOnUi("请先将朗读模型切换为 ${MimoCloudTts.MODEL_CLONE}")
+            } else {
+                mimoAudioPicker.launch("audio/*")
+            }
+        }
+        importBinding.tvClearVoice.visibility = if (hasSample) View.VISIBLE else View.GONE
+        importBinding.tvClearVoice.setOnClickListener { clearMimoVoiceCloneSample() }
+    }
+
+    private fun updateRowTextField(name: String, value: String) {
+        val index = rowUis?.indexOfFirst { it.name == name } ?: -1
+        if (index < 0) return
+        binding.root.findViewById<View>(index + 1000)?.let { rowView ->
+            runCatching {
+                ItemSourceEditBinding.bind(rowView).editText.setText(value)
+            }
+        }
+    }
+
+    private fun clearLegacyMimoVoiceSample(loginInfo: MutableMap<String, String>) {
+        loginInfo.remove(MimoCloudTts.KEY_VOICE_SAMPLE)
+        val customVoice = loginInfo[MimoCloudTts.KEY_CUSTOM_VOICE].orEmpty()
+        if (customVoice.startsWith("data:audio", ignoreCase = true) &&
+            MimoCloudTts.isVoiceCloneSample(customVoice)
+        ) {
+            loginInfo[MimoCloudTts.KEY_CUSTOM_VOICE] = ""
+            updateRowTextField(MimoCloudTts.KEY_CUSTOM_VOICE, "")
+        }
+    }
+
+    private fun clearMimoVoiceCloneSample() {
+        val loginInfo = viewModel.loginInfo
+        val fileRef = loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_FILE]?.trim().orEmpty()
+        if (fileRef.isNotBlank()) {
+            MimoCloudTts.deleteVoiceCloneSample(fileRef)
+        }
+        loginInfo.remove(MimoCloudTts.KEY_VOICE_SAMPLE_FILE)
+        loginInfo.remove(MimoCloudTts.KEY_VOICE_SAMPLE_NAME)
+        loginInfo.remove(MimoCloudTts.KEY_VOICE_SAMPLE_SIZE)
+        loginInfo.remove(MimoCloudTts.KEY_VOICE_SAMPLE_HASH)
+        clearLegacyMimoVoiceSample(loginInfo)
+        hasChange = true
+        viewModel.source?.let(::syncMimoVoiceImport)
+        context?.toastOnUi("已清除音频样本")
+    }
+
+    private fun importMimoVoiceCloneSample(uri: Uri) {
+        val resolver = context?.applicationContext?.contentResolver ?: return
+        val sourceId = (viewModel.source as? HttpTTS)?.id ?: return
+        lifecycleScope.launch {
+            val result = withContext(IO) {
+                runCatching {
+                    val fileName = queryDisplayName(resolver, uri)
+                    val mimeType = resolver.getType(uri)
+                    val bytes = resolver.openInputStream(uri)?.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            total += read
+                            if (total > MimoCloudTts.MAX_VOICE_CLONE_SAMPLE_CHARS) {
+                                throw MimoTtsException(
+                                    retryable = false,
+                                    message = "音频文件过大，base64 编码后不能超过 10 MB",
+                                )
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    } ?: throw MimoTtsException(retryable = false, message = "无法读取所选音频文件")
+                    val sample = MimoCloudTts.encodeVoiceCloneSample(bytes, fileName, mimeType)
+                    MimoCloudTts.saveVoiceCloneSample(sourceId, sample, fileName)
+                }
+            }
+            result.onSuccess { info ->
+                if (view == null) return@onSuccess
+                val loginInfo = viewModel.loginInfo
+                loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_FILE] = info.fileRef
+                loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_NAME] = info.originalName
+                loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_SIZE] = info.sizeKb.toString()
+                loginInfo[MimoCloudTts.KEY_VOICE_SAMPLE_HASH] = info.hash
+                clearLegacyMimoVoiceSample(loginInfo)
+                hasChange = true
+                viewModel.source?.let(::syncMimoVoiceImport)
+                context?.toastOnUi("音频已导入：${info.originalName}")
+            }.onFailure { e ->
+                if (view == null) return@onFailure
+                context?.toastOnUi(e.localizedMessage ?: "导入音频失败")
+            }
+        }
+    }
+
+    private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? {
+        return runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) cursor.getString(index) else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
     }
 
     private fun buttonUi(source: BaseSource, rowUis: List<RowUi>?) {
@@ -691,6 +876,9 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                     yesButton {
                         source.removeLoginInfo()
                         source.removeLoginHeader()
+                        if (source is HttpTTS && source.id == MimoCloudTts.BUILTIN_ID) {
+                            MimoCloudTts.deleteVoiceCloneSampleForSource(source.id)
+                        }
                         viewModel.loginInfo.clear()
                         oKToClose = true
                         context?.toastOnUi(R.string.success)
@@ -780,6 +968,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
     }
 
     override fun onDestroyView() {
+        mimoVoiceImportBinding = null
         v2Delegate?.destroy()
         v2Delegate = null
         renderJob?.cancel()
@@ -829,8 +1018,25 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
         return viewModel.loginInfo.toMutableMap().apply { putAll(loginData) }
     }
 
+    private fun validateMimoVoiceCloneBeforeSave(source: BaseSource, loginData: Map<String, String>): Boolean {
+        if (source !is HttpTTS || source.id != MimoCloudTts.BUILTIN_ID) return true
+        val config = MimoCloudTts.parseConfig(loginData)
+        if (config.model != MimoCloudTts.MODEL_CLONE) return true
+        val fileRef = loginData[MimoCloudTts.KEY_VOICE_SAMPLE_FILE]?.trim().orEmpty()
+        val hasFileSample = fileRef.isNotBlank() && MimoCloudTts.hasVoiceCloneSample(fileRef)
+        val directSample = loginData[MimoCloudTts.KEY_VOICE_SAMPLE]?.trim().orEmpty()
+            .ifEmpty { loginData[MimoCloudTts.KEY_CUSTOM_VOICE]?.trim().orEmpty() }
+            .takeIf { it.startsWith("data:audio", ignoreCase = true) && MimoCloudTts.isVoiceCloneSample(it) }
+        if (!hasFileSample && directSample == null) {
+            context?.toastOnUi("已选择 voiceclone，请先点击“导入音频（voiceclone 必填）”选择 mp3/wav 音频样本")
+            return false
+        }
+        return true
+    }
+
     private fun login(source: BaseSource) {
         val loginData = getLoginData(rowUis)
+        if (!validateMimoVoiceCloneBeforeSave(source, loginData)) return
         lifecycleScope.launch(IO) {
             if (loginData.isEmpty()) {
                 source.removeLoginInfo()

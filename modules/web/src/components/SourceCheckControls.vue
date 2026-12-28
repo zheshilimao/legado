@@ -11,7 +11,6 @@
 
 <script setup lang="ts">
 import API from '@api'
-import { pageAccess } from '@/api/session'
 import type { Source } from '@/source'
 import { sourceCheckOptions } from '@/utils/sourceCheckState'
 
@@ -25,7 +24,6 @@ const refresh = async (report = false) => {
   if (refreshing || (!report && !props.active)) return
   refreshing = true
   try {
-    if (!report && !(await pageAccess.canPoll())) return
     const { data } = await API.getBookSourceCheckStates()
     if (data.isSuccess) store.setCheckStates(data.data.states, data.data.sessionToken)
     else if (report) ElMessage.error(data.errorMsg)

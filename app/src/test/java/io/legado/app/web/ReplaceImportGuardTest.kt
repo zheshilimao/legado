@@ -12,7 +12,7 @@ class ReplaceImportGuardTest {
     fun `saveBookSources parses body before checking replace mode`() {
         val source = readProjectFile("app/src/main/java/io/legado/app/web/HttpServer.kt")
         val parseIndex = source.indexOf("session.parseBody(files)")
-        val guardIndex = source.indexOf("replaceImport && !hasValidTokenStrict")
+        val guardIndex = source.indexOf("replaceImport && !AppConfig.webDangerousOps")
 
         assertTrue(parseIndex >= 0)
         assertTrue(guardIndex > parseIndex)
@@ -22,14 +22,14 @@ class ReplaceImportGuardTest {
     }
 
     @Test
-    fun `cheap token check runs before reading the body`() {
+    fun `access check runs before reading the body`() {
         val source = readProjectFile("app/src/main/java/io/legado/app/web/HttpServer.kt")
-        val tokenCheck = source.indexOf("access.check(session)")
+        val accessCheck = source.indexOf("access.check(session)")
         val parseIndex = source.indexOf("session.parseBody(files)")
 
-        assertTrue(tokenCheck >= 0)
+        assertTrue(accessCheck >= 0)
         assertTrue(parseIndex >= 0)
-        assertTrue(tokenCheck < parseIndex)
+        assertTrue(accessCheck < parseIndex)
         assertTrue(source.contains("PostBodyGuard.check("))
         assertTrue(source.contains("bodySize"))
     }

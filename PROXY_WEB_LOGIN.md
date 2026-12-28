@@ -27,11 +27,11 @@
 
 1. `SourceLoginActivity` 在主进程解析书源规则，提取代理、UA、登录 URL 和当前 Cookie 快照。代理文本、请求头和 Cookie IPC 均有长度或数量上限。
 2. 只有需要代理的网页登录才通过非 exported 的 `SourceLoginProxyActivity` 进入 `:web_login` 进程。
-3. Application 在 `attachBaseContext` 早期为该进程设置 `web_login` 数据目录；子进程不运行书源脚本、Room、定时任务、MCP、同步和代码编辑器预热。
+3. Application 在 `attachBaseContext` 早期为该进程设置 `web_login` 数据目录；子进程不加载书源脚本、Room 数据库、同步和代码编辑器预热等主进程业务。
 4. 子进程取得独占代理租约，等待代理和 Cookie 初始化完成后才导航。进程级代理不影响主进程的 WebView。
 5. 不配置 DIRECT fallback，并移除 Chromium 的 localhost/link-local 隐式绕过规则。网络或初始化失败时显示错误。
 6. 认证代理的本地转发层先返回带随机 session realm 的 HTTP 407。专用 WebView 进程只在 loopback host、当前 realm 和当前租约全部匹配时响应随机 Basic 凭据；转发层验证凭据后才接触配置的上游代理，并在发往上游前剥离租约头。缺少或无效凭据不会触发上游连接。
-7. 退出时导出有界 Cookie 快照，交回主进程更新 CookieStore 和内存缓存；子进程不直接写数据库。重建父 Activity 后会重新确认任务 Cookie 作用域，作用域已改变时丢弃结果，避免写入全局 CookieStore。无 Cookie 的第三方域不会清空已有记录。销毁 WebView、删除本次 Profile 后，将代理切换到不可用的回环地址（不恢复系统直连，避免残留后台请求绕过代理）。此操作成功前拒绝另一个登录窗口；内核清理异常时需重启应用。
+7. 退出时导出有界 Cookie 快照，交回主进程写入全局 CookieStore 和内存缓存；子进程不直接写数据库。父 Activity 因配置变更或进程重建后会重新读取当前 Cookie 快照，登录会话标识不匹配时丢弃结果。无 Cookie 的第三方域不会清空已有记录。销毁 WebView、删除本次 Profile 后，将代理切换到不可用的回环地址（不恢复系统直连，避免残留后台请求绕过代理）。此操作成功前拒绝另一个登录窗口；内核清理异常时需重启应用。
 8. `proxy`、`proxy-*` 是内部配置，不能作为普通请求头发给网站。代理解析错误和配置对象字符串不包含认证凭据。
 9. 代理浏览器拒绝证书错误，禁用文件/Content URL 访问和 HTTPS 混合不安全内容；未向页面注入原生 JS 桥。
 
@@ -68,5 +68,5 @@
 
 ## 验证
 
-- JVM：`ProxyConfigTest`、`WebViewProxyConfigTest` 和 `ProxyLoginContractTest` 覆盖协议、认证、IPv6、凭据脱敏、WebView 支持范围、header 提取及待处理登录的 Cookie 作用域一致性；`LocalAuthenticatedProxyTest` 用伪上游验证租约 407 challenge、错误租约不连接上游、转发、错误和清理。
+- JVM：`ProxyConfigTest`、`WebViewProxyConfigTest` 覆盖协议、认证、IPv6、凭据脱敏、WebView 支持范围和请求头提取；`LocalAuthenticatedProxyTest` 用伪上游验证租约 407 challenge、错误租约不连接上游、转发、错误和清理。
 - Android：`ProxyLoginInstrumentationTest` 使用本地伪 HTTP 代理和不可直连的 `.invalid` 域名，验证带/不带认证的页面、fetch POST、Cookie 回传，以及同时创建的主进程 WebView 保持直连。带认证 HTTP proxy 和 HTTPS CONNECT 用例会走本地 407 challenge。另测 SOCKS5、失败不直连和请求头不携带代理凭据。

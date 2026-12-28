@@ -15,8 +15,7 @@ import io.legado.app.help.ConcurrentRateLimiter.Companion.updateConcurrentRate
 import io.legado.app.help.JsExtensions
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.crypto.SymmetricCryptoAndroid
-import io.legado.app.help.http.cookieStore
-import io.legado.app.help.http.taskCookies
+import io.legado.app.help.http.CookieStore
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.getShareScope
 import io.legado.app.help.source.getSharedGlobalStateKey
@@ -227,7 +226,6 @@ interface BaseSource : JsExtensions {
      */
     @JavascriptInterface
     fun getLoginHeader(): String? {
-        taskCookies?.let { return it.loginHeader }
         return CacheManager.get("loginHeader_${getKey()}")
     }
 
@@ -243,23 +241,14 @@ interface BaseSource : JsExtensions {
         val headerMap = GSON.fromJsonObject<Map<String, String>>(header).getOrNull()
         val cookie = headerMap?.get("Cookie") ?: headerMap?.get("cookie")
         cookie?.let {
-            cookieStore.replaceCookie(getKey(), it)
-        }
-        taskCookies?.let {
-            it.loginHeader = header
-            return
+            CookieStore.replaceCookie(getKey(), it)
         }
         CacheManager.put("loginHeader_${getKey()}", header)
     }
 
     fun removeLoginHeader() {
-        // A task's key identifies the task, not the hosts used by its login script.
-        taskCookies?.let {
-            it.clear()
-            return
-        }
         CacheManager.delete("loginHeader_${getKey()}")
-        cookieStore.removeCookie(getKey())
+        CookieStore.removeCookie(getKey())
     }
 
     /**
@@ -407,7 +396,7 @@ interface BaseSource : JsExtensions {
             error("refreshJSLib must be called on a background thread")
         }
         runBlocking {
-            remove(jsLib, taskCookies)
+            remove(jsLib)
         }
     }
 
@@ -428,7 +417,7 @@ interface BaseSource : JsExtensions {
             bindings["source"] = this
             bindings["sourceApi"] = this
             bindings["baseUrl"] = getKey()
-            bindings["cookie"] = cookieStore
+            bindings["cookie"] = CookieStore
             bindings["cache"] = CacheManager
             bindings.apply(bindingsConfig)
         }

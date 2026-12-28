@@ -16,7 +16,6 @@ import io.legado.app.model.jsSource.JsSourceUpsert
 import io.legado.app.ui.book.source.edit.clearMovedBookSourceState
 import io.legado.app.ui.book.source.edit.saveEditedBookSource
 import io.legado.app.utils.GSON
-import io.legado.app.web.mcp.McpSourceStore
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -168,7 +167,7 @@ class BookSourceCheckStateTest {
         }
     }
 
-    @Test fun savingScriptsAndDeclarativeRulesAtTheSameAddressKeepsVotes() = runBlocking {
+    @Test fun savingScriptsAtTheSameAddressKeepsVotes() = runBlocking {
         val url = "https://$name.invalid"
         val js = """
             var config = { bookSourceUrl: "$url", bookSourceName: "Script" };
@@ -181,10 +180,6 @@ class BookSourceCheckStateTest {
             SourceConfig.setBookScore(url, "Title", "Author", 1)
             JsSourceUpsert.save(js, url)
             assertEquals("Script", appDb.bookSourceDao.getBookSource(url)?.bookSourceName)
-            assertEquals(1, SourceConfig.getBookScore(url, "Title", "Author"))
-            McpSourceStore.saveDeclarative("""{"bookSourceUrl":"$url","bookSourceName":"Rules"}""")
-            assertEquals("Rules", appDb.bookSourceDao.getBookSource(url)?.bookSourceName)
-            assertEquals(1, SourceConfig.getSourceScore(url))
             assertEquals(1, SourceConfig.getBookScore(url, "Title", "Author"))
         } finally {
             appDb.bookSourceDao.delete(url)

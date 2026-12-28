@@ -70,6 +70,8 @@
     <string name="book_source">Fuente de libros</string>
     <string name="book_source_manage">Gestionar fuentes</string>
     <string name="book_source_manage_desc">Crear/Importar/Editar/Gestionar fuentes de libros</string>
+    <string name="my_general">General</string>
+    <string name="my_function_settings">Ajustes de funciones</string>
     <string name="setting">Ajustes</string>
     <string name="theme_setting">Ajustes de Temas</string>
     <string name="theme_setting_s">Configuraciones relacionadas a los temas visuales</string>
@@ -279,6 +281,7 @@
     <string name="group_zg">Preparando</string>
     <string name="group_yf">Preparando algo más</string>
     <string name="bookmark">Favoritos</string>
+    <string name="bookmark_manage">Gestión de favoritos</string>
     <string name="bookmark_add">Añadir a Favoritos</string>
     <string name="action_del">Quitar</string>
     <string name="load_over_time">Tiempo límite de carga</string>
@@ -556,8 +559,6 @@
     <string name="e_ink_mode">Modo E-Ink</string>
     <string name="e_ink_mode_detail">Elimina animaciones y optimiza la experiencia para libros en papel electrónico</string>
     <string name="web_menu">Servicio web</string>
-    <string name="web_port_title">Puerto web</string>
-    <string name="web_port_summary">Puerto actual %s</string>
     <string name="qr_share">Compartir código QR</string>
     <string name="str_share">Compartir cadenas</string>
     <string name="wifi_share">Compartir Wifi</string>
@@ -1125,8 +1126,6 @@
     <string name="privacy_policy">用户隐私与协议</string>
     <string name="agree">同意</string>
     <string name="refuse">拒绝</string>
-    <string name="file_manage">文件管理</string>
-    <string name="file_manage_summary">管理私有文件夹的文件</string>
     <string name="create_folder">创建文件夹</string>
     <string name="allow_drop_down_refresh">允许下拉刷新</string>
     <string name="text_underline">文字下划线</string>

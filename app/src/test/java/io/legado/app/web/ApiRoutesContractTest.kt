@@ -1,6 +1,7 @@
 package io.legado.app.web
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,47 +46,13 @@ class ApiRoutesContractTest {
     }
 
     @Test
-    fun `authentication precedes all dispatch including files and websocket upgrades`() {
+    fun `access check precedes all dispatch including files and websocket upgrades`() {
         val http = readProjectFile("app/src/main/java/io/legado/app/web/HttpServer.kt")
         val ws = readProjectFile("app/src/main/java/io/legado/app/web/WebSocketServer.kt")
         for (operation in listOf("WebService.serve()", "session.parseBody", "assetsWeb.getResponse", "uri == \"/llms.txt\"")) {
             assertTrue(http.indexOf("access.check(session)") in 0 until http.indexOf(operation))
         }
         assertTrue(ws.indexOf("access.check(session, socket = true)") in 0 until ws.indexOf("super.serve(session)"))
-    }
-
-    @Test
-    fun `token protection matches the documented route set`() {
-        val protected = ApiRoutes.routes
-            .filter { it.auth == ApiRoutes.Auth.TOKEN }
-            .map { it.path }
-            .toSet()
-        val expected = setOf(
-            "/saveBookSource",
-            "/saveBookSources",
-            "/saveJsSource",
-            "/deleteBookSources",
-            "/startBookSourceCheck",
-            "/stopBookSourceCheck",
-            "/getBookSourceCheckStates",
-            "/getBookSourcesForManagement",
-            "/saveRssSource",
-            "/saveRssSources",
-            "/deleteRssSources",
-            "/saveReplaceRule",
-            "/deleteReplaceRule",
-            "/testReplaceRule",
-            "/getHttpLogs",
-            "/getHttpLog",
-            "/openLegacyReview",
-            "/runLegacyReview",
-            "/backup",
-            "/restoreBackup",
-            "/restoreBackupFromUrl",
-            "/searchBook",
-        )
-
-        assertEquals(expected, protected)
     }
 
     @Test
@@ -132,18 +99,15 @@ class ApiRoutesContractTest {
 
     @Test
     fun `llms txt documents every route`() {
-        val text = ApiRoutes.renderLlmsTxt(loginEnabled = false, tokenRequired = true)
+        val text = ApiRoutes.renderLlmsTxt()
 
         ApiRoutes.routes.forEach { route ->
             assertTrue("llms.txt 缺少 ${route.path}", text.contains(route.path))
         }
-        assertTrue(text.contains("x-legado-token"))
         assertTrue(text.contains("危险开关"))
-        assertTrue(text.contains("`[token]`"))
-        val open = ApiRoutes.renderLlmsTxt(loginEnabled = false, tokenRequired = false)
-        assertTrue(open.contains("未开启 Web 统一登录和访问令牌保护"))
-        val login = ApiRoutes.renderLlmsTxt(loginEnabled = true, tokenRequired = true)
-        assertTrue(login.contains("已开启 Web 统一登录"))
+        assertTrue(text.contains("仅接受本机地址的 Host"))
+        assertFalse(text.contains("x-legado-token"))
+        assertFalse(text.contains("统一登录"))
     }
 
     private fun readProjectFile(path: String): String {

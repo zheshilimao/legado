@@ -25,11 +25,17 @@ object DatabaseMigrations {
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_100_101, migration_104_105, migration_105_106, migration_106_107,
             migration_107_108, migration_108_109, migration_109_110, migration_112_113,
-            migration_113_114,
+            migration_113_114, migration_114_115,
         )
     }
 
     private val migration_113_114 = object : Migration(113, 114) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP TABLE IF EXISTS `auto_task_rules`")
+        }
+    }
+
+    private val migration_114_115 = object : Migration(114, 115) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE IF NOT EXISTS `source_similarity_filter_records` (

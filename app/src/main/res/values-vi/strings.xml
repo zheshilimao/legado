@@ -69,6 +69,8 @@
     <string name="book_source">Nguồn sách</string>
     <string name="book_source_manage">Quản lý nguồn</string>
     <string name="book_source_manage_desc">Tạo/Nhập/Sửa/Quản lý nguồn sách</string>
+    <string name="my_general">Chung</string>
+    <string name="my_function_settings">Cài đặt chức năng</string>
     <string name="setting">Cài đặt</string>
     <string name="theme_setting">Cài đặt chủ đề</string>
     <string name="theme_setting_s">Một số cài đặt liên quan đến giao diện hoặc màu sắc</string>
@@ -277,6 +279,7 @@
     <string name="group_zg">Đang theo dõi</string>
     <string name="group_yf">Đang chờ</string>
     <string name="bookmark">Dấu trang</string>
+    <string name="bookmark_manage">Quản lý dấu trang</string>
     <string name="bookmark_add">Thêm vào dấu trang</string>
     <string name="action_del">Xóa</string>
     <string name="load_over_time">Hết thời gian tải</string>
@@ -554,8 +557,6 @@
     <string name="e_ink_mode">Chế độ E-Ink</string>
     <string name="e_ink_mode_detail">Xóa hoạt ảnh và tối ưu hóa trải nghiệm sử dụng sách E-paper</string>
     <string name="web_menu">Dịch vụ web</string>
-    <string name="web_port_title">Cổng web</string>
-    <string name="web_port_summary">Cổng hiện tại %s</string>
     <string name="qr_share">Chia sẻ mã QR</string>
     <string name="str_share">Chia sẻ chuỗi</string>
     <string name="wifi_share">Chia sẻ Wifi</string>
@@ -1121,8 +1122,6 @@
     <string name="privacy_policy">Quyền riêng tư và Thỏa thuận người dùng</string>
     <string name="agree">Đồng ý</string>
     <string name="refuse">Từ chối</string>
-    <string name="file_manage">Quản lý tệp</string>
-    <string name="file_manage_summary">Quản lý các tệp trong thư mục riêng của ứng dụng</string>
     <string name="create_folder">Tạo thư mục</string>
     <string name="allow_drop_down_refresh">Cho phép làm mới bằng cách kéo xuống</string>
     <string name="text_underline">Gạch chân văn bản</string>

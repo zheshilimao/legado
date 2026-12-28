@@ -64,7 +64,7 @@ class SourceNavigationUiTest {
     @Test fun actualShelfRefreshBlocksRuleCallbacksAndPreloadsWithoutBlockingParallelDetail() = runBlocking {
         val preferences = context.defaultSharedPreferences
         val keys = listOf(PreferKey.blockSourceNavigation, PreferKey.cronet, PreferKey.preDownloadNum,
-            PreferKey.autoRefresh, PreferKey.autoCheckNewBackup, PreferKey.defaultHomePage, "autoUpdateVariant")
+            PreferKey.autoRefresh, PreferKey.autoCheckNewBackup, PreferKey.defaultHomePage)
         val saved = keys.associateWith { preferences.all[it] }
         val localKeys = listOf("privacyPolicyOk", "appVersionCode", "password")
         val savedLocal = localKeys.associateWith { LocalConfig.all[it] }
@@ -114,7 +114,7 @@ class SourceNavigationUiTest {
             )
             preferences.edit().putBoolean(PreferKey.cronet, false).putInt(PreferKey.preDownloadNum, 1)
                 .putBoolean(PreferKey.autoRefresh, false).putBoolean(PreferKey.autoCheckNewBackup, false)
-                .putBoolean("autoUpdateVariant", false).putString(PreferKey.defaultHomePage, "bookshelf").commit()
+                .putString(PreferKey.defaultHomePage, "bookshelf").commit()
             LocalConfig.edit().putBoolean("privacyPolicyOk", true).putLong("appVersionCode", appInfo.versionCode)
                 .putString("password", "").commit()
             for (blocked in listOf(true, false)) {

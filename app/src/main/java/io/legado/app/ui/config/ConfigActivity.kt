@@ -17,7 +17,6 @@ import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ActivityConfigBinding
 import io.legado.app.lib.dialogs.selector
-import io.legado.app.ui.main.my.MyFragment.MyPreferenceFragment
 import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.observeEvent
@@ -40,6 +39,7 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
         Page(ConfigTag.COVER_FONT_CONFIG, R.string.cover_font_config, ::CoverFontConfigFragment),
         Page(ConfigTag.WELCOME_CONFIG, R.string.welcome_style, ::WelcomeConfigFragment),
         Page(ConfigTag.OTHER_CONFIG, R.string.other_setting, ::OtherConfigFragment),
+        Page(ConfigTag.RULE_CONFIG, R.string.rule_manage, ::RuleConfigFragment),
     )
     private var selectedTag: String? = null
 
@@ -47,14 +47,6 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
         // FragmentManager restores the active section and its scroll position after a resize.
         selectedTag = supportFragmentManager.findFragmentById(R.id.configFrameLayout)?.tag
         val tag = selectedTag ?: intent.getStringExtra("configTag")
-        if (tag == ConfigTag.MY_MORE) {
-            if (selectedTag == null) {
-                supportFragmentManager.beginTransaction()
-                    .replace(R.id.configFrameLayout, MyPreferenceFragment(), tag)
-                    .commit()
-            }
-            return
-        }
         val index = pages.indexOfFirst { it.tag == tag }
         if (index < 0) return finish()
         binding.configNavigation.apply {

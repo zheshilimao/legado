@@ -94,12 +94,5 @@ internal fun isUniversalPackageName(fileName: String): Boolean {
         fileName.contains("_._")
 }
 
-private val appUpdateCdnHosts = listOf("cdn.mgz.la", "cdn.gigu.edu.kg", "cdn.cgu.edu.kg")
-
-internal fun resolveAppUpdateCdnUrls(fileName: String, isBeta: Boolean): List<String> {
-    if (isBeta || fileName.contains("_._")) return emptyList()
-    return appUpdateCdnHosts.map { "https://$it/app/$fileName" }
-}
-
 internal fun isIgnoredAppUpdate(versionName: String, ignoredVersion: String?): Boolean =
     versionName == ignoredVersion

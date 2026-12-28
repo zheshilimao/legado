@@ -62,7 +62,7 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
             return newFixedLengthResponse(
                 Response.Status.OK,
                 "text/plain; charset=utf-8",
-                ApiRoutes.renderLlmsTxt(access.loginEnabled, access.tokenRequired)
+                ApiRoutes.renderLlmsTxt()
             ).apply {
                 addWebHeaders(uri)
             }
@@ -82,9 +82,6 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
         }
 
         if (session.method == Method.GET && uri == "/backup") {
-            if (!hasValidTokenStrict(session.headers)) {
-                return access.forbidden()
-            }
             return try {
                 File(appCtx.cacheDir, "lan_backup/send").listFiles()
                     ?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000L }
@@ -123,7 +120,7 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
                         bodyError == null &&
                         uri != "/restoreBackup"
                     ) {
-                        postGuardError(session.headers, replaceImport)
+                        postGuardError(replaceImport)
                     } else {
                         null
                     }
@@ -214,7 +211,7 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
                         "/getBookSources" -> BookSourceController.sources
                         "/getBookSourcesForManagement" -> BookSourceCheckController.sources(parameters)
                         "/getBookSourceCheckStates" -> BookSourceCheckController.states()
-                        "/getJsSourceApiTokenRequired" -> ReturnData().setData(access.tokenRequired)
+                        "/getJsSourceApiTokenRequired" -> ReturnData().setData(false)
                         "/getHttpLogs" -> HttpLogController.getLogs(parameters)
                         "/getHttpLog" -> HttpLogController.getLog(parameters)
                         "/getBookshelf" -> BookController.bookshelf
@@ -279,9 +276,6 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
                     )
                 }
             }
-            if (uri == "/getJsSourceApiTokenRequired") {
-                response.addHeader("X-Legado-Web-Login", access.loginEnabled.toString())
-            }
             response.addWebHeaders(uri)
             if (shouldCloseConnection) {
                 response.closeConnection(true)
@@ -308,13 +302,6 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
 
     }
 
-    /** 危险操作与备份导出无条件要求令牌：不受「访问令牌保护」开关影响。 */
-    private fun hasValidTokenStrict(headers: Map<String, String>): Boolean =
-        BookSourceController.hasValidJsSourceApiToken(
-            headers,
-            AppConfig.jsSourceApiToken,
-        )
-
     /** 不依赖 body 的 POST 校验：尽量在读取请求体之前拒绝 */
     private fun postEarlyError(
         uri: String,
@@ -322,14 +309,6 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
     ): ReturnData? = when {
         uri == "/saveJsSource" -> {
             BookSourceController.validateJsSourceBody(headers)
-        }
-
-        uri != "/saveBookSources" &&
-            ApiRoutes.requiresDangerousOps(uri) &&
-            !hasValidTokenStrict(headers) -> {
-            ReturnData().setErrorMsg(
-                "危险操作必须携带正确的访问令牌（不受访问令牌保护开关影响）"
-            )
         }
 
         uri != "/saveBookSources" &&
@@ -369,15 +348,8 @@ internal class HttpServer(private val access: WebAccess) : NanoHTTPD(access.addr
 
     /** 依赖 body 中 mode 的覆盖式导入守卫 */
     private fun postGuardError(
-        headers: Map<String, String>,
         replaceImport: Boolean,
     ): ReturnData? = when {
-        replaceImport && !hasValidTokenStrict(headers) -> {
-            ReturnData().setErrorMsg(
-                "覆盖式导入必须携带正确的访问令牌（不受访问令牌保护开关影响）"
-            )
-        }
-
         replaceImport && !AppConfig.webDangerousOps -> {
             ReturnData().setErrorMsg(
                 "覆盖式导入需要开启危险操作开关（设置 → 其它设置 → 危险操作开关）"

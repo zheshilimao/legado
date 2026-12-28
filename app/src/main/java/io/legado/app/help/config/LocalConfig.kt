@@ -60,7 +60,10 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
         get() = isLastVersion(1, "ruleHelpVersion")
 
     val needUpHttpTTS: Boolean
-        get() = !isLastVersion(6, "httpTtsVersion")
+        get() = !isLastVersion(9, "httpTtsVersion")
+
+    val needUpReadConfigLayout: Boolean
+        get() = !isLastVersion(1, "readConfigLayoutVersion")
 
     val needUpTxtTocRule: Boolean
         get() = !isLastVersion(3, "txtTocRuleVersion")
@@ -76,6 +79,7 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
         set(value) {
             edit { putLong(versionCodeKey, value) }
         }
+
     var lastCheckUpdate: Long
         get() = getLong("lastCheckUpdate", 0)
         set(value) {

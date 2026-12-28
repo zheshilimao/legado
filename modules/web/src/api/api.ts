@@ -4,7 +4,6 @@
 import type { webReadConfig } from '@/web'
 import ajax from './axios'
 import { assertServiceSocket, socketProtocols } from './pageAccess'
-import { checkSession, pageAccess } from './session'
 import type {
   BaseBook,
   Book,
@@ -166,18 +165,11 @@ const getLegacyReviewPageUrl = (session: LegacyReviewSession) => {
 const openSocket = async (path: string, onFinish: () => void) => {
   const url = new URL(path, legado_webSocket_entry_point)
   assertServiceSocket(url, location)
-  const token = await pageAccess.getToken()
-  const socket = new WebSocket(url, socketProtocols(token))
-  let opened = false
-  socket.addEventListener('open', () => { opened = true })
+  const socket = new WebSocket(url, socketProtocols())
   socket.onerror = event => {
     wsOnError?.call(socket, event)
   }
-  socket.onclose = event => {
-    if (event.code === 1008 || event.code === 1006) {
-      pageAccess.invalidate(!opened || event.code === 1008 ? token : undefined)
-      void checkSession()
-    }
+  socket.onclose = () => {
     onFinish()
   }
   return socket

@@ -1,7 +1,5 @@
 package io.legado.app.ui.main.my
 
-import android.content.ComponentName
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -9,22 +7,18 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import android.widget.ListView
-import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
-import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.onData
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.pressBack
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.doesNotExist
 import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.RootMatchers.isDialog
-import androidx.test.espresso.matcher.RootMatchers.isPlatformPopup
 import androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
@@ -42,8 +36,6 @@ import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.storage.Restore
 import io.legado.app.help.storage.writePreferenceSnapshot
 import io.legado.app.lib.prefs.SwitchPreference
-import io.legado.app.service.McpService
-import io.legado.app.service.ServiceAutoStart
 import io.legado.app.service.WebService
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
@@ -54,7 +46,6 @@ import io.legado.app.utils.defaultSharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.hamcrest.Matchers.allOf
-import org.hamcrest.Matchers.anything
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -71,22 +62,18 @@ class MyPageCustomizationTest {
     private val savedPrefs = prefs.all
     private val savedLocal = LocalConfig.all
     private var scenario: ActivityScenario<MainActivity>? = null
-    private var moreActivity: ConfigActivity? = null
-    private val retiredUpdateItems = setOf("check_update", "check_beta_update")
-    private val updateTitles = listOf(R.string.check_update, R.string.check_beta_update)
 
     @Before fun setUp() {
-        prefs.edit().remove(PreferKey.myMoreItems)
+        prefs.edit()
             .putBoolean(PreferKey.autoRefresh, false).putBoolean(PreferKey.autoCheckNewBackup, false)
-            .putBoolean("autoUpdateVariant", false).putString(PreferKey.defaultHomePage, "my").commit()
+            .putString(PreferKey.defaultHomePage, "my").commit()
         LocalConfig.edit().putBoolean("privacyPolicyOk", true)
             .putLong("appVersionCode", appInfo.versionCode).putString("password", "").commit()
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        awaitMain { it.isResumed && it.findPreference<Preference>("autoTaskManage")?.isVisible == true }
+        awaitMain { it.isResumed && it.findPreference<Preference>("webService")?.isVisible == true }
     }
 
     @After fun cleanUp() {
-        instrumentation.runOnMainSync { moreActivity?.finish() }
         scenario?.close()
         prefs.edit().clear().apply { savedPrefs.forEach { (key, value) -> putValue(key, value) } }.commit()
         LocalConfig.edit().clear().apply { savedLocal.forEach { (key, value) -> putValue(key, value) } }.commit()
@@ -151,10 +138,6 @@ class MyPageCustomizationTest {
                 pressBack()
                 awaitSettings(ConfigTag.THEME_CONFIG, split = false, narrow = true)
             }
-            display("size 720x960")
-            open(ConfigTag.MY_MORE).use {
-                awaitSettings(ConfigTag.MY_MORE, split = false)
-            }
         } finally {
             display("size ${size ?: "reset"}")
             display("density ${density ?: "reset"}")
@@ -195,397 +178,115 @@ class MyPageCustomizationTest {
         fail("Settings did not reach $tag, split=$split, landscape=$landscape, narrow=$narrow")
     }
 
-    @Test fun exitStaysOnMyPageByDefaultAndClosesMain() {
-        assertTrue(prefs.getStringSet(PreferKey.myMoreItems, emptySet()).orEmpty().isEmpty())
-        awaitMain { !it.findPreference<Preference>("myMore")!!.isVisible }
-        scenario!!.onActivity { main(it).scrollToPreference("exit") }
-        val exit = onView(allOf(withText(R.string.exit), isDescendantOfA(withId(R.id.pre_fragment))))
-        exit.check(matches(isCompletelyDisplayed()))
-        screenshot("my-exit-default")
-        exit.perform(click())
-        awaitMainExit()
-    }
-
-    @Test fun exitAloneKeepsMoreVisibleAndOnlyExplicitExitClosesMain() {
-        openPicker()
-        choose("exit")
-        screenshot("my-exit-picker")
-        onView(withText(android.R.string.ok)).inRoot(isDialog()).perform(click())
-        awaitMain { it.isResumed && it.requireActivity().hasWindowFocus() &&
-            !it.findPreference<Preference>("exit")!!.isVisible }
-        assertEquals(setOf("exit"), prefs.getStringSet(PreferKey.myMoreItems, null))
-        scenario!!.recreate()
-        awaitMain { it.isResumed && it.requireActivity().hasWindowFocus() &&
-            it.findPreference<Preference>("myMore")!!.isVisible &&
-            !it.findPreference<Preference>("exit")!!.isVisible }
-        val moreRow = allOf(withText(R.string.reader_menu_more), isDescendantOfA(withId(R.id.pre_fragment)))
-        val exitRow = allOf(withText(R.string.exit), isDescendantOfA(withId(R.id.configFrameLayout)))
-        scenario!!.onActivity { main(it).scrollToPreference("myMore") }
-        onView(moreRow).check(matches(isCompletelyDisplayed()))
-        onView(withText(R.string.exit)).check(doesNotExist())
-        screenshot("my-exit-moved")
-        onView(moreRow).perform(click())
-        onView(exitRow).check(matches(isCompletelyDisplayed()))
-        screenshot("my-more-exit")
-        pressBack()
-        awaitMain { it.isResumed && it.requireActivity().hasWindowFocus() &&
-            !it.requireActivity().isFinishing && !it.findPreference<Preference>("exit")!!.isVisible }
-        assertEquals(setOf("exit"), prefs.getStringSet(PreferKey.myMoreItems, null))
-        onView(moreRow).perform(click())
-        onView(exitRow).perform(click())
-        awaitMainExit()
-    }
-
-    private fun awaitMainExit() {
-        val deadline = SystemClock.uptimeMillis() + 10000
-        while (scenario!!.state != Lifecycle.State.DESTROYED && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(30)
+    @Test fun removedMyEntriesAreAbsent() {
+        lateinit var my: MyPreferenceFragment
+        scenario!!.onActivity { my = main(it) }
+        listOf(
+            "autoTaskManage", "autoTaskService", "mcpService", "fileManage",
+            "themeMode", "txtTocRuleManage", "replaceManage", "dictRuleManage",
+        ).forEach {
+            assertNull("My page should not expose $it", my.findPreference<Preference>(it))
         }
-        assertEquals("Exit must close MainActivity", Lifecycle.State.DESTROYED, scenario!!.state)
+        assertNotNull(my.findPreference<Preference>("ruleManage"))
     }
 
-    @Test fun retiredUpdatesHideEmptyMoreAndBothAboutRoutesKeepUpdateActions() {
-        scenario!!.close()
-        scenario = null
-        assertTrue(prefs.edit().putStringSet(PreferKey.myMoreItems, retiredUpdateItems).commit())
-        scenario = ActivityScenario.launch(MainActivity::class.java)
-        awaitMain { fragment ->
-            !fragment.findPreference<Preference>("myMore")!!.isVisible &&
-                fragment.findPreference<Preference>("about")!!.isVisible &&
-                fragment.findPreference<Preference>("exit")!!.isVisible
-        }
-        assertEquals(emptySet<String>(), prefs.getStringSet(PreferKey.myMoreItems, null))
-        val mainList = isDescendantOfA(withId(R.id.pre_fragment))
-        val moreRow = allOf(withText(R.string.reader_menu_more), mainList)
-        val mainAbout = onView(allOf(withText(R.string.about), mainList))
-        scenario!!.onActivity { main(it).scrollToPreference("about") }
-        mainAbout.check(matches(isCompletelyDisplayed()))
-        onView(moreRow).check(doesNotExist())
-        assertNoUpdateRows()
-        screenshot("my-empty-more-hidden")
-        mainAbout.perform(click())
-        assertAboutUpdateRows("my-about-updates")
-        pressBack()
-        awaitMain { it.isResumed && it.requireActivity().hasWindowFocus() }
-
-        // Obsolete keys from an older configuration must not leave an empty submenu.
-        val stale = setOf("removedItem")
-        prefs.edit().putStringSet(PreferKey.myMoreItems, stale).commit()
-        awaitMain { it.findPreference<MultiSelectListPreference>(PreferKey.myMoreItems)!!.values == stale &&
-            !it.findPreference<Preference>("myMore")!!.isVisible }
-        onView(allOf(withContentDescription(androidx.appcompat.R.string.abc_action_menu_overflow_description),
-            isCompletelyDisplayed())).perform(click())
-        onView(withText(R.string.customize_my)).inRoot(isPlatformPopup()).perform(click())
-        scenario!!.onActivity {
-            val customization = main(it).findPreference<MultiSelectListPreference>(PreferKey.myMoreItems)!!
-            assertTrue(customization.entryValues.none { value -> value.toString() in retiredUpdateItems })
-        }
-        assertNoUpdateRows()
-        choose("about")
-        onView(withText(android.R.string.ok)).inRoot(isDialog()).perform(click())
-        awaitMain { it.findPreference<Preference>("myMore")!!.isVisible &&
-            !it.findPreference<Preference>("about")!!.isVisible }
-        scenario!!.onActivity { main(it).scrollToPreference("myMore") }
-        onView(moreRow).check(matches(isCompletelyDisplayed())).perform(click())
-        val moreAbout = onView(allOf(withText(R.string.about), isDescendantOfA(withId(R.id.configFrameLayout))))
-        moreAbout.check(matches(isCompletelyDisplayed()))
-        assertNoUpdateRows()
-        screenshot("my-more-restored-about")
-        moreAbout.perform(click())
-        assertAboutUpdateRows("my-more-about-updates")
-        pressBack()
-        moreAbout.check(matches(isCompletelyDisplayed()))
-        pressBack()
-        awaitMain { it.isResumed && it.findPreference<Preference>("exit")!!.isVisible }
-    }
-
-    @Test fun actualPickerMovesOnlySelectedItemsAndMoreKeepsExistingActions() {
-        val webRunning = WebService.isRun
-        val mcpRunning = McpService.isRun
-        val scheduled = prefs.getBoolean(PreferKey.autoTaskService, false)
-        openPicker()
-        choose("autoTaskManage")
-        onView(withText(android.R.string.cancel)).inRoot(isDialog()).perform(click())
-        awaitMain { it.findPreference<Preference>("autoTaskManage")!!.isVisible }
-        assertTrue(prefs.getStringSet(PreferKey.myMoreItems, emptySet()).orEmpty().isEmpty())
-
-        openPicker()
-        for (key in listOf("autoTaskManage", PreferKey.autoTaskService, PreferKey.webService,
-            PreferKey.mcpService, "txtTocRuleManage", "replaceManage", "dictRuleManage", "about")) choose(key)
-        screenshot("my-customization-picker")
-        scenario!!.recreate()
-        // The real native dialog must retain its unsaved checked items across recreation.
-        onView(withText(android.R.string.ok)).inRoot(isDialog()).perform(click())
-        val selected = setOf("autoTaskManage", PreferKey.autoTaskService, PreferKey.webService,
-            PreferKey.mcpService, "txtTocRuleManage", "replaceManage", "dictRuleManage", "about")
-        assertEquals(selected, prefs.getStringSet(PreferKey.myMoreItems, emptySet()))
-        awaitMain { !it.findPreference<Preference>("autoTaskManage")!!.isVisible &&
-            !it.findPreference<Preference>("about")!!.isVisible }
-        assertEquals(webRunning, WebService.isRun)
-        assertEquals(mcpRunning, McpService.isRun)
-        assertEquals(scheduled, prefs.getBoolean(PreferKey.autoTaskService, false))
-        screenshot("my-customization-main")
-        val monitor = instrumentation.addMonitor(ConfigActivity::class.java.name, null, false)
-        try {
-            scenario!!.onActivity { activity ->
-                val fragment = main(activity)
-                fragment.onPreferenceTreeClick(fragment.findPreference<Preference>("myMore")!!)
-            }
-            moreActivity = instrumentation.waitForMonitorWithTimeout(monitor, 5000) as? ConfigActivity
-            assertNotNull(moreActivity)
-            awaitMore { fragment ->
-                selected.all { fragment.findPreference<Preference>(it)?.isVisible == true } &&
-                    retiredUpdateItems.none { fragment.findPreference<Preference>(it) != null } &&
-                    fragment.findPreference<Preference>("bookSourceManage")?.isVisible == false
-            }
-            screenshot("my-customization-more")
-            instrumentation.runOnMainSync {
-                val fragment = moreActivity!!.supportFragmentManager.findFragmentByTag(ConfigTag.MY_MORE) as MyPreferenceFragment
-                assertEquals(context.getString(R.string.reader_menu_more), moreActivity!!.title)
-                assertEquals(prefs.getBoolean(PreferKey.webService, false),
-                    fragment.findPreference<SwitchPreference>(PreferKey.webService)!!.isChecked)
-                moreActivity!!.finish()
-            }
-            // Preference visibility survives onStop. Wait for the actual return from More
-            // before ActivityScenario snapshots the main activity's lifecycle for recreate().
-            awaitMain {
-                moreActivity!!.isDestroyed && it.isResumed && it.requireActivity().hasWindowFocus() &&
-                    it.findPreference<Preference>("exit")!!.isVisible
-            }
-            moreActivity = null
-        } finally { instrumentation.removeMonitor(monitor) }
-        scenario!!.recreate()
-        awaitMain { it.isResumed && !it.findPreference<Preference>("autoTaskManage")!!.isVisible }
+    @Test fun myLayoutGroupsEntriesIntoGeneralAndFunctionSettings() {
+        lateinit var my: MyPreferenceFragment
+        scenario!!.onActivity { my = main(it) }
+        val screen = my.preferenceScreen
+        assertEquals(2, screen.preferenceCount)
+        val general = screen.getPreference(0) as PreferenceCategory
+        val functions = screen.getPreference(1) as PreferenceCategory
+        assertEquals(context.getString(R.string.my_general), general.title)
+        assertEquals(context.getString(R.string.my_function_settings), functions.title)
+        fun keys(group: PreferenceCategory) =
+            (0 until group.preferenceCount).map { group.getPreference(it).key }
+        assertEquals(
+            listOf("bookSourceManage", "ruleManage", "bookmark", "readRecord"),
+            keys(general),
+        )
+        assertEquals(
+            listOf("theme_setting", "web_dav_setting", "setting", "webService", "about"),
+            keys(functions),
+        )
+        assertEquals(context.getString(R.string.bookmark_manage), my.findPreference<Preference>("bookmark")?.title)
     }
 
     @android.annotation.SuppressLint("RestrictedApi")
-    @Test fun webSignInAndLanAccessHaveIndependentDefaultsAndNeverStartWeb() {
-        val authKey = PreferKey.webAuthEnabled
+    @Test fun webLanAccessDefaultsOnAndNeverStartsWeb() {
         val lanKey = PreferKey.webLanAccess
-        val device = ServiceAutoStart.preferences(context)
-        val saved = device.all
-        val tokenRequired = AppConfig.jsSourceApiTokenRequired
         scenario?.close()
         scenario = null
         assertFalse("Web must be stopped before changing access settings", WebService.isRun)
-        try {
-            device.edit().remove(authKey).remove(lanKey).commit()
-            // Old values in ordinary preferences must not override the device settings.
-            prefs.edit().putBoolean(authKey, true).putBoolean(lanKey, false).commit()
-            val intent = Intent(context, ConfigActivity::class.java)
-                .putExtra("configTag", ConfigTag.OTHER_CONFIG)
-            ActivityScenario.launch<ConfigActivity>(intent).use { settings ->
-                fun checkOptions(auth: Boolean, lan: Boolean) {
-                    instrumentation.waitForIdleSync()
-                    settings.onActivity {
-                        val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG)
-                            as OtherConfigFragment
-                        assertEquals(auth, fragment.findPreference<SwitchPreference>(authKey)!!.isChecked)
-                        assertEquals(lan, fragment.findPreference<SwitchPreference>(lanKey)!!.isChecked)
-                        val list = fragment.listView
-                        val adapter = list.adapter as PreferenceGroupAdapter
-                        assertEquals(auth, adapter.getPreferenceAdapterPosition(PreferKey.webSessionMinutes) >= 0)
-                        val position = adapter.getPreferenceAdapterPosition(lanKey)
-                        assertTrue(position >= 0)
-                        (list.layoutManager as LinearLayoutManager)
-                            .scrollToPositionWithOffset(position, list.height / 8)
-                    }
-                    onView(withText(R.string.web_lan_access)).check(matches(isCompletelyDisplayed()))
-                    onView(withText(R.string.web_auth_enabled)).check(matches(isCompletelyDisplayed()))
-                    if (auth) onView(withText(R.string.web_session_minutes)).check(matches(isCompletelyDisplayed()))
-                    assertEquals(auth, device.getBoolean(authKey, false))
-                    assertEquals(lan, device.getBoolean(lanKey, true))
-                    assertEquals(tokenRequired, AppConfig.jsSourceApiTokenRequired)
-                    assertFalse(WebService.isRun)
-                }
-                checkOptions(auth = false, lan = true)
-                if (AppConfig.jsSourceApiToken.isNullOrBlank()) screenshot("web-access-default")
-                onView(withText(R.string.web_lan_access)).perform(click())
-                checkOptions(auth = false, lan = false)
-                settings.recreate()
-                checkOptions(auth = false, lan = false)
-                onView(withText(R.string.web_auth_enabled)).perform(click())
-                checkOptions(auth = true, lan = false)
-                settings.recreate()
-                checkOptions(auth = true, lan = false)
-                if (AppConfig.jsSourceApiToken.isNullOrBlank()) screenshot("web-sign-in-only")
-                onView(withText(R.string.web_lan_access)).perform(click())
-                checkOptions(auth = true, lan = true)
-                onView(withText(R.string.web_auth_enabled)).perform(click())
-                checkOptions(auth = false, lan = true)
-                settings.recreate()
-                checkOptions(auth = false, lan = true)
-                assertTrue(prefs.getBoolean(authKey, false))
-                assertFalse(prefs.getBoolean(lanKey, true))
-            }
-        } finally {
-            device.edit().remove(authKey).remove(lanKey).apply {
-                for (key in listOf(authKey, lanKey)) if (key in saved) putValue(key, saved[key])
-            }.commit()
-        }
-    }
-
-    @android.annotation.SuppressLint("RestrictedApi")
-    @Test fun autoStartSwitchesAreLocalIndependentAndApplyOnlyToTheNextProcess() {
-        val webKey = PreferKey.webServiceAutoStart
-        val mcpKey = PreferKey.mcpServiceAutoStart
-        val startup = ServiceAutoStart.preferences(context)
-        val saved = startup.all
-        val webRunning = WebService.isRun
-        val mcpRunning = McpService.isRun
-        try {
-            startup.edit().remove(webKey).remove(mcpKey).commit()
-            val launches = mutableListOf<String>()
-            val recordingContext = object : ContextWrapper(context) {
-                override fun startService(service: Intent): ComponentName {
-                    val component = requireNotNull(service.component)
-                    launches.add(component.className)
-                    return component
-                }
-            }
-            // A stored value in the regular settings must never grant local consent.
-            prefs.edit().putBoolean(webKey, true).putBoolean(mcpKey, true).commit()
-            scenario?.close()
-            scenario = null
-            val intent = Intent(context, ConfigActivity::class.java)
-                .putExtra("configTag", ConfigTag.OTHER_CONFIG)
-            ActivityScenario.launch<ConfigActivity>(intent).use { settings ->
-                val firstProcess = ServiceAutoStart()
+        prefs.edit().remove(lanKey).commit()
+        val intent = Intent(context, ConfigActivity::class.java)
+            .putExtra("configTag", ConfigTag.OTHER_CONFIG)
+        ActivityScenario.launch<ConfigActivity>(intent).use { settings ->
+            fun checkOptions(lan: Boolean) {
                 instrumentation.waitForIdleSync()
                 settings.onActivity {
                     val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG)
                         as OtherConfigFragment
-                    val web = fragment.findPreference<SwitchPreference>(webKey)!!
-                    val mcp = fragment.findPreference<SwitchPreference>(mcpKey)!!
-                    assertFalse(web.isChecked)
-                    assertFalse(mcp.isChecked)
-                    firstProcess.onForeground(recordingContext)
-                    val list = fragment.listView
-                    val position = (list.adapter as PreferenceGroupAdapter).getPreferenceAdapterPosition(webKey)
-                    assertTrue(position >= 0)
-                    (list.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, list.height / 4)
-                }
-                for (title in listOf(R.string.web_service_auto_start, R.string.mcp_service_auto_start)) {
-                    onView(withText(title)).check(matches(isCompletelyDisplayed())).check { view, error ->
-                        if (error != null) throw error
-                        val layout = (view as TextView).layout
-                        assertTrue(layout.lineCount > 0)
-                        assertEquals(0, layout.getEllipsisCount(0))
+                    assertEquals(lan, fragment.findPreference<SwitchPreference>(lanKey)!!.isChecked)
+                    listOf(
+                        "webAuthEnabled", "webSessionMinutes", "webPort", "mcpPort",
+                        "jsSourceApiTokenRequired", "jsSourceApiTokenManual",
+                        "webServiceAutoStart", "mcpServiceAutoStart",
+                        "autoUpdateVariant", "liveUpdateNotifications",
+                    ).forEach { key ->
+                        assertNull("Other settings should not expose $key", fragment.findPreference<Preference>(key))
                     }
+                    val list = fragment.listView
+                    val adapter = list.adapter as PreferenceGroupAdapter
+                    val position = adapter.getPreferenceAdapterPosition(lanKey)
+                    assertTrue(position >= 0)
+                    (list.layoutManager as LinearLayoutManager)
+                        .scrollToPositionWithOffset(position, list.height / 8)
                 }
-                onView(withText(R.string.web_service_auto_start)).perform(click())
-                settings.onActivity {
-                    val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG)
-                        as OtherConfigFragment
-                    val web = fragment.findPreference<SwitchPreference>(webKey)!!
-                    val mcp = fragment.findPreference<SwitchPreference>(mcpKey)!!
-                    firstProcess.onForeground(recordingContext)
-                    assertTrue(launches.isEmpty())
-                    assertTrue(web.isChecked)
-                    assertFalse(mcp.isChecked)
-                    assertTrue(startup.getBoolean(webKey, false))
-                    assertFalse(startup.getBoolean(mcpKey, false))
-                    val nextProcess = ServiceAutoStart()
-                    nextProcess.onForeground(recordingContext)
-                    nextProcess.onForeground(recordingContext)
-                    val expected = if (webRunning) emptyList() else listOf(WebService::class.java.name)
-                    assertEquals(expected, launches)
-                }
-                screenshot("service-auto-start-web-only")
-                settings.recreate()
-                settings.onActivity {
-                    val fragment = it.supportFragmentManager.findFragmentByTag(ConfigTag.OTHER_CONFIG)
-                        as OtherConfigFragment
-                    val web = fragment.findPreference<SwitchPreference>(webKey)!!
-                    val mcp = fragment.findPreference<SwitchPreference>(mcpKey)!!
-                    assertTrue(web.isChecked)
-                    assertFalse(mcp.isChecked)
-                    web.performClick()
-                    mcp.performClick()
-                    assertFalse(startup.getBoolean(webKey, true))
-                    assertTrue(startup.getBoolean(mcpKey, false))
-                    assertTrue(prefs.getBoolean(webKey, false))
-                    launches.clear()
-                    ServiceAutoStart().onForeground(recordingContext)
-                    val expected = if (mcpRunning) emptyList() else listOf(McpService::class.java.name)
-                    assertEquals(expected, launches)
-                }
+                onView(withText(R.string.web_lan_access)).check(matches(isCompletelyDisplayed()))
+                assertEquals(lan, AppConfig.webLanAccess)
+                assertFalse(WebService.isRun)
             }
-            instrumentation.waitForIdleSync()
-            assertEquals(webRunning, WebService.isRun)
-            assertEquals(mcpRunning, McpService.isRun)
-        } finally {
-            startup.edit().remove(webKey).remove(mcpKey).apply {
-                saved.forEach { (key, value) -> putValue(key, value) }
-            }.commit()
+            checkOptions(lan = true)
+            screenshot("web-access-default")
+            onView(withText(R.string.web_lan_access)).perform(click())
+            checkOptions(lan = false)
+            settings.recreate()
+            checkOptions(lan = false)
+            onView(withText(R.string.web_lan_access)).perform(click())
+            checkOptions(lan = true)
         }
     }
 
-    @Test fun realConfigRestoreAndLegacyBackupRestoreTheVisiblePage() {
+    @Test fun realConfigRestoreKeepsLocalWebSettingsAndRestoresPreferences() {
         val directory = File(context.cacheDir, "my-page-backup-${UUID.randomUUID()}").apply { mkdirs() }
-        val selected = setOf("autoTaskManage", PreferKey.mcpService, "about", "exit")
-        val startup = ServiceAutoStart.preferences(context)
-        val savedStartup = startup.all
+        val webLan = AppConfig.webLanAccess
+        val webDangerous = AppConfig.webDangerousOps
         val webRunning = WebService.isRun
-        val mcpRunning = McpService.isRun
+        val savedWebService = prefs.getBoolean(PreferKey.webService, false)
         try {
             writePreferenceSnapshot(context, directory.absolutePath, "config") {
-                putStringSet(PreferKey.myMoreItems, selected + retiredUpdateItems)
-                putBoolean(PreferKey.webServiceAutoStart, true)
-                putBoolean(PreferKey.mcpServiceAutoStart, true)
+                putBoolean(PreferKey.webLanAccess, !webLan)
+                putBoolean(PreferKey.webDangerousOps, !webDangerous)
                 putBoolean(PreferKey.webService, !webRunning)
-                putBoolean(PreferKey.mcpService, !mcpRunning)
+                putBoolean("enableReadRecord", true)
             }
             runBlocking(Dispatchers.IO) { Restore.restoreLocked(directory.absolutePath) }
-            awaitMain { !it.findPreference<Preference>("autoTaskManage")!!.isVisible &&
-                it.findPreference<Preference>("myMore")!!.isVisible &&
-                !it.findPreference<Preference>("about")!!.isVisible &&
-                !it.findPreference<Preference>("exit")!!.isVisible &&
-                prefs.getStringSet(PreferKey.myMoreItems, null) == selected }
-            assertEquals(selected, prefs.getStringSet(PreferKey.myMoreItems, emptySet()))
-            assertEquals(savedStartup, startup.all)
-            assertEquals(webRunning, prefs.getBoolean(PreferKey.webService, false))
-            assertEquals(mcpRunning, prefs.getBoolean(PreferKey.mcpService, false))
+            assertTrue(prefs.getBoolean("enableReadRecord", false))
+            assertEquals(webLan, AppConfig.webLanAccess)
+            assertEquals(webDangerous, AppConfig.webDangerousOps)
+            assertEquals(savedWebService, prefs.getBoolean(PreferKey.webService, false))
             assertEquals(webRunning, WebService.isRun)
-            assertEquals(mcpRunning, McpService.isRun)
-            writePreferenceSnapshot(context, directory.absolutePath, "config") { putBoolean("enableReadRecord", true) }
+            writePreferenceSnapshot(context, directory.absolutePath, "config") {
+                putBoolean("enableReadRecord", false)
+            }
             runBlocking(Dispatchers.IO) { Restore.restoreLocked(directory.absolutePath) }
-            awaitMain { it.findPreference<Preference>("autoTaskManage")!!.isVisible &&
-                !it.findPreference<Preference>("myMore")!!.isVisible &&
-                it.findPreference<Preference>("about")!!.isVisible }
-            scenario!!.recreate()
-            awaitMain { it.findPreference<Preference>("autoTaskManage")!!.isVisible }
+            assertFalse(prefs.getBoolean("enableReadRecord", true))
         } finally { directory.deleteRecursively() }
-    }
-
-    private fun assertNoUpdateRows() {
-        updateTitles.forEach { onView(withText(it)).check(doesNotExist()) }
-    }
-
-    private fun assertAboutUpdateRows(screenshotName: String) {
-        val aboutList = isDescendantOfA(withId(R.id.fl_fragment))
-        updateTitles.forEach {
-            onView(allOf(withText(it), aboutList)).check(matches(isCompletelyDisplayed()))
-        }
-        screenshot(screenshotName)
     }
 
     private fun main(activity: MainActivity): MyPreferenceFragment = activity.supportFragmentManager.fragments
         .filterIsInstance<MyFragment>().single().childFragmentManager.findFragmentByTag("prefFragment") as MyPreferenceFragment
-
-    private fun openPicker() {
-        scenario!!.onActivity { main(it).showCustomization() }
-        instrumentation.waitForIdleSync()
-    }
-
-    private fun choose(key: String) {
-        var index = -1
-        scenario!!.onActivity {
-            index = main(it).findPreference<MultiSelectListPreference>(PreferKey.myMoreItems)!!.entryValues.indexOf(key)
-        }
-        assertTrue(index >= 0)
-        onData(anything()).inRoot(isDialog()).atPosition(index).perform(click())
-    }
 
     private fun awaitMain(condition: (MyPreferenceFragment) -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + 10000
@@ -596,20 +297,6 @@ class MyPageCustomizationTest {
             SystemClock.sleep(30)
         } while (SystemClock.uptimeMillis() < deadline)
         fail("My page did not reach the expected state")
-    }
-
-    private fun awaitMore(condition: (MyPreferenceFragment) -> Boolean) {
-        val deadline = SystemClock.uptimeMillis() + 10000
-        do {
-            var ready = false
-            instrumentation.runOnMainSync {
-                val fragment = moreActivity?.supportFragmentManager?.findFragmentByTag(ConfigTag.MY_MORE) as? MyPreferenceFragment
-                ready = fragment?.let(condition) == true
-            }
-            if (ready) return
-            SystemClock.sleep(30)
-        } while (SystemClock.uptimeMillis() < deadline)
-        fail("More page did not reach the expected state")
     }
 
     private fun screenshot(name: String) {
