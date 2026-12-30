@@ -199,11 +199,14 @@ class ReadAloudFloatingBarTest {
     @Test
     fun `concentrated update log keeps only the requested summary`() {
         val log = projectFile("src/main/assets/updateLog.md").readText()
-        val section = log.substringAfter("**2026/12/29**").substringBefore("**2026/12/28**")
+        val section = log.substringAfter("**2026/12/30**").substringBefore("**2026/12/28**")
         assertEquals(
             listOf(
-                "- 优化MiMo TTS 遇到  content_filter  这类临时风控拦截且没有返回音频时的处理，优先短暂自动重试 2 次，连续重试 2 次仍然失败则暂停朗读",
-                "- 优化朗读控件显示。朗读播放控件不再悬浮在阅读页，改为随朗读菜单一起显隐",
+                "- 优化MiMo TTS 遇到  content_filter  这类临时风控拦截且没有返回音频时的处理",
+                "- 优化朗读控件显示：朗读播放控件不再悬浮在阅读页，改为随朗读菜单一起显隐",
+                "- 修复 MiMo TTS 超时并优化 voiceclone 长段落分段合成",
+                "- 统一底栏菜单间距并适配阅读背景配色",
+                "- 优化了部分弹窗显示效果",
                 "- 优化了一些其他问题",
             ),
             section.lines().filter { it.startsWith("- ") },
