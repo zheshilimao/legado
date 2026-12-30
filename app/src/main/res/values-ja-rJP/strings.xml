@@ -1246,4 +1246,11 @@
     <string name="auto_check_new_backup_t">自动检查新备份</string>
     <string name="auto_check_new_backup_s">打开软件时检查是否有新备份，有新备份时提示是否更新</string>
     <string name="sys_image_picker">系统图片选择器</string>
+    <string name="other_settings_general">一般</string>
+    <string name="other_settings_audio">再生とボタン</string>
+    <string name="other_settings_network">ネットワークとサービス</string>
+    <string name="other_settings_content">書源とコンテンツ</string>
+    <string name="other_settings_storage">ストレージとキャッシュ</string>
+    <string name="other_settings_performance">表示とパフォーマンス</string>
+    <string name="other_settings_debug">デバッグ</string>
 </resources>

@@ -20,10 +20,8 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.eink.IReaderPageTurnEffect
-import io.legado.app.lib.theme.accentColor
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.model.ReadBook
+import io.legado.app.ui.book.read.ReadBarPalette
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.font.FontSelectDialog
 import io.legado.app.utils.ChineseUtils
@@ -40,6 +38,7 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
     private val binding by viewBinding(DialogReadBookStyleBinding::bind)
     private val callBack get() = activity as? ReadBookActivity
     private lateinit var styleAdapter: StyleAdapter
+    private lateinit var palette: ReadBarPalette
     private var updatingPageAnim = false
     private val pageAnimOptions = mapOf(
         R.id.rb_anim0 to PageAnim.coverPageAnim,
@@ -66,6 +65,7 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         (activity as ReadBookActivity).bottomDialog++
+        palette = ReadBarPalette.current(requireContext())
         initView()
         initData()
         initViewEvent()
@@ -78,13 +78,44 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
     }
 
     private fun initView() = binding.run {
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        val textColor = requireContext().getPrimaryTextColor(isLight)
+        val bg = palette.background
+        val textColor = palette.text
+        val accentColor = palette.accent
         rootView.setBackgroundColor(bg)
         tvPageAnim.setTextColor(textColor)
         tvBgTs.setTextColor(textColor)
         tvShareLayout.setTextColor(textColor)
+        listOf(
+            textFontWeightConverter,
+            tvTextFont,
+            tvTextIndent,
+            chineseConverter,
+            tvPadding,
+            tvTip,
+        ).forEach { it.applyPalette(textColor, accentColor) }
+        listOf(
+            dsbTextSize,
+            dsbTextLetterSpacing,
+            dsbLineSize,
+            dsbParagraphSpacing,
+        ).forEach { it.applyPalette(textColor, accentColor) }
+        listOf(
+            rbAnim0,
+            rbAnim1,
+            rbSimulationAnim,
+            rbScrollAnim,
+            rbNoAnim,
+            rbIreaderAnim,
+        ).forEach { it.applyPalette(textColor, accentColor) }
+        val dividerColor = ColorUtils.withAlpha(textColor, 0.15f)
+        vwBgFg.setBackgroundColor(dividerColor)
+        vwBgFg1.setBackgroundColor(dividerColor)
+        cbShareLayout.applyPalette(
+            checkedColor = palette.cardBackground,
+            uncheckedColor = bg,
+            tickColor = accentColor,
+            uncheckedStrokeColor = ColorUtils.withAlpha(textColor, 0.45f),
+        )
         dsbTextSize.valueFormat = {
             (it + 5).toString()
         }
@@ -260,7 +291,7 @@ class ReadStyleDialog : BaseDialogFragment(R.layout.dialog_read_book_style),
                 ivStyle.setTextColor(item.curTextColor())
                 ivStyle.setImageDrawable(item.curBgDrawable(100, 150))
                 if (ReadBookConfig.styleSelect == holder.layoutPosition) {
-                    ivStyle.borderColor = accentColor
+                    ivStyle.borderColor = palette.accent
                     ivStyle.setTextBold(true)
                 } else {
                     ivStyle.borderColor = item.curTextColor()

@@ -19,9 +19,8 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadBook
+import io.legado.app.ui.book.read.ReadBarPalette
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.widget.number.NumberPickerDialog
@@ -57,7 +56,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
     ): View {
         (activity as ReadBookActivity).bottomDialog++
         val view = LinearLayout(context)
-        view.setBackgroundColor(requireContext().bottomBackground)
+        view.setBackgroundColor(ReadBarPalette.current(requireContext()).background)
         view.id = R.id.tag1
         container?.addView(view)
         return view
@@ -74,13 +73,14 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        (activity as ReadBookActivity).bottomDialog--
+        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
     }
 
     class ReadPreferenceFragment : PreferenceFragment(),
         SharedPreferences.OnSharedPreferenceChangeListener {
 
         private val slopSquare by lazy { ViewConfiguration.get(requireContext()).scaledTouchSlop }
+        private var paletteController: ReadPreferencePaletteController? = null
 
         @SuppressLint("RestrictedApi")
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -95,7 +95,17 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            listView.setEdgeEffectColor(primaryColor)
+            val palette = ReadBarPalette.current(requireContext())
+            listView.setEdgeEffectColor(palette.accent)
+            paletteController = ReadPreferencePaletteController(listView, palette).also {
+                it.attach()
+            }
+        }
+
+        override fun onDestroyView() {
+            paletteController?.detach()
+            paletteController = null
+            super.onDestroyView()
         }
 
         override fun onResume() {

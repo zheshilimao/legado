@@ -29,6 +29,13 @@ class TextFontWeightConverter(context: Context, attrs: AttributeSet?) :
         }
     }
 
+    override fun applyPalette(textColor: Int, accentColor: Int) {
+        super.applyPalette(textColor, accentColor)
+        spannableString.removeSpan(enabledSpan)
+        enabledSpan = ForegroundColorSpan(accentColor)
+        if (!isInEditMode) upUi(ReadBookConfig.textBold)
+    }
+
     @Suppress("MemberVisibilityCanBePrivate")
     fun upUi(type: Int) {
         spannableString.removeSpan(enabledSpan)

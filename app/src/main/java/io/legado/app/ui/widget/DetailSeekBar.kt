@@ -18,6 +18,7 @@ import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
 import io.legado.app.utils.ColorUtils
+import io.legado.app.utils.applyTint
 import io.legado.app.utils.progressAdd
 
 
@@ -85,6 +86,15 @@ class DetailSeekBar @JvmOverloads constructor(
         bindAdjustButton(binding.ivSeekPlus, 1)
         bindAdjustButton(binding.ivSeekReduce, -1)
         binding.seekBar.setOnSeekBarChangeListener(this)
+    }
+
+    /** 按弹窗配色重设标题、按钮、数值与滑块着色。 */
+    fun applyPalette(textColor: Int, accentColor: Int) {
+        binding.tvSeekTitle.setTextColor(textColor)
+        binding.ivSeekPlus.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
+        binding.ivSeekReduce.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
+        binding.tvSeekValue.setTextColor(textColor)
+        binding.seekBar.applyTint(accentColor, ColorUtils.isColorLight(textColor))
     }
 
     fun setAdjustButtonSize(size: Int, iconSize: Int = size) {

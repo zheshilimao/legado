@@ -1818,4 +1818,11 @@
     <string name="upstream_repository_summary" translatable="false">Legado 3.0 Book Reader with powerful controls</string>
     <string name="project_repository">本项目分支仓库</string>
     <string name="project_repository_summary" translatable="false">Legado（阅读）个人定制分支</string>
+    <string name="other_settings_general">通用</string>
+    <string name="other_settings_audio">播放与按键</string>
+    <string name="other_settings_network">网络与服务</string>
+    <string name="other_settings_content">书源与内容</string>
+    <string name="other_settings_storage">存储与缓存</string>
+    <string name="other_settings_performance">显示与性能</string>
+    <string name="other_settings_debug">调试</string>
 </resources>

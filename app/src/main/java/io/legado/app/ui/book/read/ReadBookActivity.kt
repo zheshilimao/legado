@@ -114,6 +114,7 @@ import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_ACCEN
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_COLOR
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.UNDERLINE_COLOR
 import io.legado.app.ui.book.read.config.MoreConfigDialog
+import io.legado.app.ui.book.read.config.ReadAloudConfigDialog
 import io.legado.app.ui.book.read.config.ReadAloudDialog
 import io.legado.app.ui.book.read.config.ReaderMenuConfigDialog
 import io.legado.app.ui.book.read.config.ReadStyleDialog
@@ -1500,8 +1501,14 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
             return true
         }
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && isReadAloudDialogShowing()) {
-            if (!isTouchOnReadAloudControls(ev)) {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val readAloudConfigDialog = findReadAloudConfigDialog()
+            if (readAloudConfigDialog != null) {
+                readAloudOutsideTouchConsumed = true
+                readAloudConfigDialog.dismissAllowingStateLoss()
+                return true
+            }
+            if (isReadAloudDialogShowing() && !isTouchOnReadAloudControls(ev)) {
                 readAloudOutsideTouchConsumed = true
                 dismissDialogFragment<ReadAloudDialog>()
                 return true
@@ -1510,12 +1517,29 @@ class ReadBookActivity : BaseReadBookActivity(),
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun isPageStyledBottomDialogVisible(): Boolean =
-        bottomDialog == 1 && isReadAloudDialogShowing()
+    override fun isPageStyledBottomDialogVisible(): Boolean {
+        if (bottomDialog == 1 && isReadAloudDialogShowing()) return true
+        return supportFragmentManager.fragments.any { fragment ->
+            fragment is MoreConfigDialog ||
+                fragment is ReadStyleDialog ||
+                fragment is ReadAloudConfigDialog ||
+                fragment.childFragmentManager.fragments.any { it is ReadAloudConfigDialog }
+        }
+    }
 
     private fun isReadAloudDialogShowing(): Boolean {
         val fragment = supportFragmentManager.findFragmentByTag(ReadAloudDialog::class.java.simpleName)
         return fragment is ReadAloudDialog
+    }
+
+    private fun findReadAloudConfigDialog(): ReadAloudConfigDialog? {
+        supportFragmentManager.fragments.forEach { fragment ->
+            if (fragment is ReadAloudConfigDialog) return fragment
+            fragment.childFragmentManager.fragments.forEach { child ->
+                if (child is ReadAloudConfigDialog) return child
+            }
+        }
+        return null
     }
 
     private fun isTouchOnReadAloudControls(event: MotionEvent): Boolean {
@@ -3404,11 +3428,13 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun onMenuShow() {
         binding.readView.autoPager.pause()
         updateReadAloudFloatBar()
+        upNavigationBarColor()
     }
 
     override fun onMenuHide() {
         if (!paragraphModeActive) binding.readView.autoPager.resume()
         updateReadAloudFloatBar()
+        upNavigationBarColor()
     }
 
     fun onReadAloudMenuLayoutChanged() {

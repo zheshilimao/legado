@@ -1,10 +1,13 @@
 package io.legado.app.ui.book.read.config
 
+import android.content.DialogInterface
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.preference.Preference
 import io.legado.app.R
@@ -15,13 +18,12 @@ import io.legado.app.help.IntentHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.prefs.SwitchPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
-import io.legado.app.lib.theme.backgroundColor
-import io.legado.app.lib.theme.primaryColor
 import io.legado.app.service.BaseReadAloudService
+import io.legado.app.ui.book.read.ReadBarPalette
+import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.setEdgeEffectColor
-import io.legado.app.utils.setLayout
 import io.legado.app.utils.showDialogFragment
 
 class ReadAloudConfigDialog : BasePrefDialogFragment() {
@@ -29,18 +31,16 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        dialog?.window?.setWindowAnimations(0)
-        val metrics = resources.displayMetrics
-        val width = (metrics.widthPixels * 0.9f).toInt()
-        val maxHeight = minOf((metrics.heightPixels * 0.6f).toInt(), 460.dpToPx())
         dialog?.window?.run {
-            setBackgroundDrawableResource(R.color.transparent)
-            setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
-            decorView.post {
-                if (decorView.height > maxHeight) {
-                    setLayout(width, maxHeight)
-                }
-            }
+            setWindowAnimations(0)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setBackgroundDrawableResource(R.color.background)
+            decorView.setPadding(0, 0, 0, 0)
+            val attr = attributes
+            attr.dimAmount = 0.0f
+            attr.gravity = Gravity.BOTTOM
+            attributes = attr
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 360.dpToPx())
         }
     }
 
@@ -49,8 +49,9 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        val view = LinearLayout(requireContext())
-        view.setBackgroundColor(requireContext().backgroundColor)
+        (activity as ReadBookActivity).bottomDialog++
+        val view = LinearLayout(context)
+        view.setBackgroundColor(ReadBarPalette.current(requireContext()).background)
         view.id = R.id.tag1
         container?.addView(view)
         return view
@@ -65,8 +66,15 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             .commit()
     }
 
+    override fun onDismiss(dialog: DialogInterface) {
+        super.onDismiss(dialog)
+        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
+    }
+
     class ReadAloudPreferenceFragment : PreferenceFragment(),
         SharedPreferences.OnSharedPreferenceChangeListener {
+
+        private var paletteController: ReadPreferencePaletteController? = null
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             addPreferencesFromResource(R.xml.pref_config_aloud)
@@ -77,7 +85,17 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            listView.setEdgeEffectColor(primaryColor)
+            val palette = ReadBarPalette.current(requireContext())
+            listView.setEdgeEffectColor(palette.accent)
+            paletteController = ReadPreferencePaletteController(listView, palette).also {
+                it.attach()
+            }
+        }
+
+        override fun onDestroyView() {
+            paletteController?.detach()
+            paletteController = null
+            super.onDestroyView()
         }
 
         override fun onResume() {

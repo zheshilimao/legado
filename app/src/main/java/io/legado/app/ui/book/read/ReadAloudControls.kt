@@ -223,7 +223,7 @@ class ReadAloudControls(
         } else {
             0f
         }
-        val basePositionWidthDp = if (showPosition) requestedWidthDp else 0f
+        val basePositionWidthDp = if (showPosition) POSITION_BAR_WIDTH * baseScale else 0f
         val baseTotalDp = basePositionWidthDp + baseCapsuleWidthDp + basePillsGapDp
         val fit = if (baseTotalDp > 0f) {
             (availableWidthPx / density / baseTotalDp).coerceAtMost(1f)
@@ -263,7 +263,7 @@ class ReadAloudControls(
             width = legacyWidthPx
             height = heightPx
         }
-        val inset = (8f * visualScale * density).roundToInt()
+        val inset = (4f * visualScale * density).roundToInt()
         positionPill.setPaddingRelative(inset, 0, inset, 0)
         stylePill(positionPill, heightPx, foreground)
 
@@ -302,14 +302,14 @@ class ReadAloudControls(
         }
 
         val compact = visualScale < .65f
-        val cellPadding = (2f * visualScale * density).roundToInt().coerceAtLeast(1)
+        val cellPadding = (1f * visualScale * density).roundToInt().coerceAtLeast(0)
         listOf(binding.llBackToSpeech, binding.llReadFromHere).forEach {
             it.minimumHeight = 0
             it.gravity = Gravity.CENTER
             it.updateLayoutParams<LinearLayout.LayoutParams> { height = heightPx }
             it.setPaddingRelative(cellPadding, 0, cellPadding, 0)
         }
-        val iconSize = ((if (compact) 14f else 20f) * visualScale * density)
+        val iconSize = ((if (compact) 12f else 18f) * visualScale * density)
             .roundToInt()
             .coerceAtLeast(12.dpToPx())
         listOf(binding.ivBackToSpeech, binding.ivReadFromHere).forEach {
@@ -323,7 +323,7 @@ class ReadAloudControls(
         binding.vPlaybackDivider.apply {
             updateLayoutParams<LinearLayout.LayoutParams> {
                 width = (visualScale * density).roundToInt().coerceAtLeast(1)
-                height = (18f * visualScale * density).roundToInt()
+                height = (14f * visualScale * density).roundToInt()
                     .coerceAtLeast(8.dpToPx())
             }
             setBackgroundColor(ColorUtils.withAlpha(foreground, .3f))
@@ -334,7 +334,7 @@ class ReadAloudControls(
             text.updateLayoutParams<LinearLayout.LayoutParams> {
                 width = LinearLayout.LayoutParams.WRAP_CONTENT
                 weight = 0f
-                marginStart = if (compact) 0 else (6f * visualScale * density).roundToInt()
+                marginStart = if (compact) 0 else (3f * visualScale * density).roundToInt()
                 height = LinearLayout.LayoutParams.WRAP_CONTENT
             }
             TextViewCompat.setAutoSizeTextTypeWithDefaults(
@@ -342,7 +342,7 @@ class ReadAloudControls(
             )
             text.setTextSize(
                 TypedValue.COMPLEX_UNIT_PX,
-                ((if (compact) 19f else 14f) * visualScale * density).coerceAtLeast(1f),
+                ((if (compact) 17f else 13f) * visualScale * density).coerceAtLeast(1f),
             )
             text.setTextColor(foreground)
         }
@@ -613,6 +613,8 @@ internal const val BAR_LEGACY_DIVISOR = 6f
 internal const val MIN_BAR_WIDTH = 120
 /** 默认宽度取首版的实际控件宽度（288 × 0.74 ≈ 213dp）。 */
 internal const val DEFAULT_BAR_WIDTH = 213
+/** 原进度/从本页胶囊只保留图标与文字所需宽度，不沿用整条浮条宽度。 */
+internal const val POSITION_BAR_WIDTH = 148
 
 internal fun readAloudControlWidth(prefs: SharedPreferences): Int = prefs.getInt(
     PreferKey.readAloudControlsWidth,

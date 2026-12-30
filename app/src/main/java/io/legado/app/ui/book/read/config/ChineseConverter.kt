@@ -28,6 +28,13 @@ class ChineseConverter(context: Context, attrs: AttributeSet?) : StrokeTextView(
         }
     }
 
+    override fun applyPalette(textColor: Int, accentColor: Int) {
+        super.applyPalette(textColor, accentColor)
+        spannableString.removeSpan(enabledSpan)
+        enabledSpan = ForegroundColorSpan(accentColor)
+        if (!isInEditMode) upUi(AppConfig.chineseConverterType)
+    }
+
     private fun upUi(type: Int) {
         spannableString.removeSpan(enabledSpan)
         when (type) {

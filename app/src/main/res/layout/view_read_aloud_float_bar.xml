@@ -54,14 +54,14 @@
 
     <LinearLayout
         android:id="@+id/ll_playback_position"
-        android:layout_width="213dp"
+        android:layout_width="148dp"
         android:layout_height="48dp"
         android:layout_gravity="start|top"
         android:background="@drawable/bg_read_aloud_float_bar"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp">
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
 
         <LinearLayout
             android:id="@+id/ll_back_to_speech"
@@ -74,13 +74,13 @@
             android:focusable="true"
             android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp">
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/iv_back_to_speech"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_read_aloud"
                 app:tint="@color/primaryText" />
@@ -89,7 +89,8 @@
                 android:id="@+id/tv_back_to_speech"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="3dp"
+                android:ellipsize="end"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:importantForAccessibility="no"
@@ -103,7 +104,7 @@
         <View
             android:id="@+id/v_playback_divider"
             android:layout_width="1dp"
-            android:layout_height="18dp"
+            android:layout_height="14dp"
             android:layout_gravity="center_vertical"
             android:background="@color/bg_divider_line" />
 
@@ -118,13 +119,13 @@
             android:focusable="true"
             android:gravity="center"
             android:orientation="horizontal"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp">
+            android:paddingStart="1dp"
+            android:paddingEnd="1dp">
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/iv_read_from_here"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_play_24dp"
                 app:tint="@color/primaryText" />
@@ -133,7 +134,8 @@
                 android:id="@+id/tv_read_from_here"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="3dp"
+                android:ellipsize="end"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:importantForAccessibility="no"

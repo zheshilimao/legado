@@ -12,20 +12,23 @@
             android:defaultValue="false"
             android:key="ignoreAudioFocus"
             android:summary="@string/ignore_audio_focus_summary"
-            android:title="@string/ignore_audio_focus_title" />
+            android:title="@string/ignore_audio_focus_title"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:key="pauseReadAloudWhilePhoneCalls"
             android:summary="@string/pause_read_aloud_while_phone_calls_summary"
-            android:title="@string/pause_read_aloud_while_phone_calls_title" />
+            android:title="@string/pause_read_aloud_while_phone_calls_title"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:title="@string/read_aloud_wake_lock"
             android:summary="@string/read_aloud_wake_lock_summary"
             android:key="readAloudWakeLock"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
@@ -33,7 +36,8 @@
             android:summary="@string/read_aloud_by_page_summary"
             android:key="readAloudByPage"
             app:disableDependentsState="true"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.NameListPreference
             android:key="systemSpeechPunctuation"
@@ -43,28 +47,32 @@
             android:defaultValue="auto"
             android:entries="@array/system_speech_punctuation_entries"
             android:entryValues="@array/system_speech_punctuation_values"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:key="readAloudFollowManualPage"
             android:summary="@string/read_aloud_follow_manual_page_summary"
             android:title="@string/read_aloud_follow_manual_page"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:title="@string/stream_read_aloud_audio"
             android:summary="@string/stream_read_aloud_audio_summary"
             android:key="streamReadAloudAudio"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.SwitchPreference
             android:defaultValue="false"
             android:key="readAloudContext"
             android:summary="@string/read_aloud_context_summary"
             android:title="@string/read_aloud_context"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.NameListPreference
             android:key="readAloudStart"
@@ -72,18 +80,21 @@
             android:defaultValue="sentence"
             android:entries="@array/read_aloud_start_entries"
             android:entryValues="@array/read_aloud_start_values"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.Preference
             android:key="readAloudControls"
             android:title="@string/read_aloud_controls"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
         <io.legado.app.lib.prefs.Preference
             android:title="@string/sys_tts_config"
             android:summary="@string/sys_tts_config_summary"
             android:key="sysTtsConfig"
-            app:iconSpaceReserved="false" />
+            app:iconSpaceReserved="false"
+            app:isBottomBackground="true" />
 
     </io.legado.app.lib.prefs.PreferenceCategory>
 

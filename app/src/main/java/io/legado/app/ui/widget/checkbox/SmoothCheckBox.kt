@@ -82,6 +82,21 @@ class SmoothCheckBox @JvmOverloads constructor(
         }
     }
 
+    /** 按弹窗配色重设勾选、未勾选、边框与勾线颜色，保留当前勾选状态。 */
+    fun applyPalette(
+        checkedColor: Int,
+        uncheckedColor: Int,
+        tickColor: Int,
+        uncheckedStrokeColor: Int,
+    ) {
+        mCheckedColor = checkedColor
+        mUnCheckedColor = uncheckedColor
+        mFloorUnCheckedColor = uncheckedStrokeColor
+        mTickPaint.color = tickColor
+        reset()
+        invalidate()
+    }
+
     override fun isChecked(): Boolean {
         return mChecked
     }

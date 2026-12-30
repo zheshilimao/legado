@@ -9,6 +9,7 @@ import com.google.android.material.color.utilities.Hct
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.lib.theme.getPrimaryTextColor
@@ -22,15 +23,18 @@ internal data class ReadBarPalette(
     @param:ColorInt val background: Int,
     @param:ColorInt val text: Int,
     @param:ColorInt val cardBackground: Int,
+    @param:ColorInt val accent: Int,
 ) {
     companion object {
         fun current(context: Context, exactPageColor: Boolean = false): ReadBarPalette {
             if (AppConfig.isEInkMode) {
                 val bg = context.bottomBackground
+                val text = context.getPrimaryTextColor(ColorUtils.isColorLight(bg))
                 return ReadBarPalette(
                     background = stripAlpha(bg),
-                    text = context.getPrimaryTextColor(ColorUtils.isColorLight(bg)),
+                    text = text,
                     cardBackground = stripAlpha(context.getCompatColor(R.color.background_card)),
+                    accent = resolveAccent(context.accentColor, bg, text),
                 )
             }
             val page = currentPageColors()
@@ -40,6 +44,7 @@ internal data class ReadBarPalette(
                 pageBackground = page?.first,
                 pageText = page?.second,
                 exactPageColor = exactPageColor,
+                themeAccent = context.accentColor,
             )
         }
 
@@ -60,6 +65,7 @@ internal data class ReadBarPalette(
             pageBackground: Int? = null,
             pageText: Int? = null,
             exactPageColor: Boolean = false,
+            @ColorInt themeAccent: Int? = null,
         ): ReadBarPalette {
             val base = stripAlpha(pageBackground ?: themeBackground)
             val baseHct = Hct.fromInt(base)
@@ -78,11 +84,24 @@ internal data class ReadBarPalette(
             val barDark = barHct.tone < 50.0
             val card = shifted(barHct, if (barDark) 6.0 else -5.0)
             val fallbackText = if (barDark) 0xFFE6E6E6.toInt() else 0xFF262626.toInt()
+            val text = readable(pageText ?: fallbackText, bar, card)
             return ReadBarPalette(
                 background = bar,
-                text = readable(pageText ?: fallbackText, bar, card),
+                text = text,
                 cardBackground = card,
+                accent = resolveAccent(themeAccent ?: text, bar, text),
             )
+        }
+
+        // 控件强调色沿用主题色，但必须能在弹窗背景上辨认；不足时退回正文色。
+        private fun resolveAccent(
+            @ColorInt accent: Int,
+            @ColorInt background: Int,
+            @ColorInt fallback: Int,
+        ): Int {
+            val candidate = stripAlpha(accent)
+            val ratio = Contrast.ratioOfTones(lstarFromArgb(candidate), lstarFromArgb(background))
+            return if (ratio >= 2.5) candidate else fallback
         }
 
         // 使用最终不透明颜色，确保在底栏和卡片上都有足够对比度。

@@ -30,6 +30,28 @@ open class StrokeTextView(context: Context, attrs: AttributeSet?) :
         upBackground()
     }
 
+    /** 按弹窗/页面配色重设边框与文字，供阅读底部弹窗使用。 */
+    open fun applyPalette(textColor: Int, accentColor: Int) {
+        if (isInEditMode) return
+        val disabledColor = context.getCompatColor(R.color.md_grey_500)
+        val pressedColor = ColorUtils.withAlpha(textColor, 0.12f)
+        background = Selector.shapeBuild()
+            .setCornerRadius(radius)
+            .setStrokeWidth(1.dpToPx())
+            .setDisabledStrokeColor(disabledColor)
+            .setDefaultStrokeColor(textColor)
+            .setSelectedStrokeColor(accentColor)
+            .setPressedBgColor(pressedColor)
+            .create()
+        setTextColor(
+            Selector.colorBuild()
+                .setDefaultColor(textColor)
+                .setSelectedColor(accentColor)
+                .setDisabledColor(disabledColor)
+                .create()
+        )
+    }
+
     private fun upBackground() {
         when {
             isInEditMode -> {

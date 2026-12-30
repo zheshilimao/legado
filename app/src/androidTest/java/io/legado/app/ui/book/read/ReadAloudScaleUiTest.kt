@@ -176,12 +176,13 @@ class ReadAloudScaleUiTest {
                 val baseCapsuleWidthDp = basePaddingDp * 2 + baseCoverDp +
                     baseCapsuleGapDp + baseButtonDp * 2 + baseCapsuleGapDp
                 val basePillsGapDp = (8f * baseScale).coerceAtLeast(6f)
-                val baseTotalDp = requestedDp + baseCapsuleWidthDp + basePillsGapDp
+                val basePositionWidthDp = 148f * baseScale
+                val baseTotalDp = basePositionWidthDp + baseCapsuleWidthDp + basePillsGapDp
                 val fit = (availableWidthPx / density / baseTotalDp).coerceAtMost(1f)
                 val visualScale = baseScale * fit
                 val expectedHeight = (baseHeightDp * fit * density).roundToInt()
                     .coerceAtLeast(28.dpToPx())
-                val expectedWidth = (requestedDp * fit * density).roundToInt()
+                val expectedWidth = (basePositionWidthDp * fit * density).roundToInt()
                 val expectedCapsuleWidth = (baseCapsuleWidthDp * fit * density).roundToInt()
                 assertEquals("Position pill uses the selected width", expectedWidth, position.width)
                 assertEquals("Capsule follows the original size", expectedCapsuleWidth, capsule.width)
@@ -192,7 +193,7 @@ class ReadAloudScaleUiTest {
                     screenWidth.toFloat(), position.x + position.width, 1f)
                 assertTrue("Pills fit on screen", capsule.width + position.width <= availableWidthPx)
                 val compact = visualScale < .65f
-                val expectedIcon = ((if (compact) 14f else 20f) * visualScale * density)
+                val expectedIcon = ((if (compact) 12f else 18f) * visualScale * density)
                     .roundToInt().coerceAtLeast(12.dpToPx())
                 for (id in listOf(R.id.iv_back_to_speech, R.id.iv_read_from_here)) {
                     val icon = root.findViewById<View>(id)
@@ -203,7 +204,7 @@ class ReadAloudScaleUiTest {
                         assertEquals("Icon scales with width", expectedIcon, icon.layoutParams.width)
                     }
                 }
-                val expectedTextSp = ((if (compact) 19f else 14f) * visualScale)
+                val expectedTextSp = ((if (compact) 17f else 13f) * visualScale)
                     .coerceAtLeast(7f)
                 for (id in listOf(R.id.tv_back_to_speech, R.id.tv_read_from_here)) {
                     val label = root.findViewById<TextView>(id)

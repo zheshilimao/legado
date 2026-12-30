@@ -43,6 +43,40 @@ class ReadControlVisualStateTest {
     }
 
     @Test
+    fun reopenedReadMenuAnimationOwnsItsCallbacksAndDoesNotResetViewBindings() {
+        val source = readProjectFile("src/main/java/io/legado/app/ui/book/read/ReadMenu.kt")
+        val menuIn = source.substringAfter("fun runMenuIn(")
+            .substringBefore("fun runMenuOut(")
+        val menuOut = source.substringAfter("fun runMenuOut(")
+            .substringBefore("private fun brightnessAuto()")
+
+        assertFalse(menuIn.contains("reset()"))
+        assertTrue(menuIn.contains("isMenuOutAnimating = false"))
+        assertTrue(menuIn.contains("onMenuOutEnd = null"))
+        assertTrue(menuIn.contains("refreshColors()"))
+        assertTrue(menuIn.contains("titleBar.clearAnimation()"))
+        assertTrue(menuIn.contains("bottomMenu.clearAnimation()"))
+        assertTrue(menuIn.contains("loadAnimation(context, R.anim.anim_readbook_top_in)"))
+        assertTrue(menuIn.contains("setAnimationListener(menuInListener)"))
+        assertTrue(menuOut.contains("isMenuOutAnimating = true"))
+        assertTrue(menuOut.contains("loadAnimation(context, R.anim.anim_readbook_top_out)"))
+        assertTrue(menuOut.contains("setAnimationListener(menuOutListener)"))
+        assertTrue(source.contains("if (animation !== titleMenuAnimation) return"))
+        assertTrue(source.contains("titleMenuAnimation = null"))
+        assertTrue(source.contains("private var titleMenuAnimation: Animation? = null"))
+        assertTrue(source.contains("val end = onMenuOutEnd"))
+        assertTrue(source.contains("this.onMenuOutEnd = null"))
+        assertTrue(source.contains("end?.invoke()"))
+        assertTrue(source.contains("private fun handleMenuOutEnd()"))
+        assertTrue(source.contains("val palette = ReadBarPalette.current(context, exactPageColor = immersiveMenu)"))
+        assertFalse(source.contains("menuTopIn"))
+        assertFalse(source.contains("menuBottomIn"))
+        assertFalse(source.contains("by lazy"))
+        assertFalse(source.contains("context.primaryColor"))
+        assertFalse(source.contains("context.primaryTextColor"))
+    }
+
+    @Test
     fun httpTtsDeleteActionIsVerticallyCentered() {
         val layout = parseXml("src/main/res/layout/item_http_tts.xml")
         val delete = layout.getElementsByTagName("*").asSequence()

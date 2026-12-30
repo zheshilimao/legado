@@ -28,6 +28,29 @@ class ThemeRadioNoButton(context: Context, attrs: AttributeSet) :
         TooltipCompat.setTooltipText(this, text)
     }
 
+    /** 按弹窗配色重设单选按钮背景与文字。 */
+    fun applyPalette(textColor: Int, accentColor: Int) {
+        if (isInEditMode) return
+        val checkedTextColor = if (ColorUtils.isColorLight(accentColor)) {
+            Color.BLACK
+        } else {
+            Color.WHITE
+        }
+        background = Selector.shapeBuild()
+            .setCornerRadius(2.dpToPx())
+            .setStrokeWidth(2.dpToPx())
+            .setCheckedBgColor(accentColor)
+            .setCheckedStrokeColor(accentColor)
+            .setDefaultStrokeColor(textColor)
+            .create()
+        setTextColor(
+            Selector.colorBuild()
+                .setDefaultColor(textColor)
+                .setCheckedColor(checkedTextColor)
+                .create()
+        )
+    }
+
     private fun initTheme() {
         when {
             isInEditMode -> Unit

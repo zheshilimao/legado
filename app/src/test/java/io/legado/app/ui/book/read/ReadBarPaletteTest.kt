@@ -89,6 +89,42 @@ class ReadBarPaletteTest {
         ).contains("ReadBarPalette.current(this).background"))
     }
 
+    @Test
+    fun `reading setting and style dialogs follow the page palette`() {
+        val moreConfig = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/MoreConfigDialog.kt"
+        )
+        val styleDialog = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/ReadStyleDialog.kt"
+        )
+        val aloudConfig = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/ReadAloudConfigDialog.kt"
+        )
+        val paletteController = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/config/ReadPreferencePaletteController.kt"
+        )
+        val bookActivity = projectFile(
+            "src/main/java/io/legado/app/ui/book/read/ReadBookActivity.kt"
+        )
+
+        assertTrue(moreConfig.contains("ReadBarPalette.current(requireContext()).background"))
+        assertTrue(moreConfig.contains("ReadPreferencePaletteController(listView, palette)"))
+        assertTrue(moreConfig.contains("listView.setEdgeEffectColor(palette.accent)"))
+        assertTrue(styleDialog.contains("palette = ReadBarPalette.current(requireContext())"))
+        assertTrue(styleDialog.contains("rootView.setBackgroundColor(bg)"))
+        assertTrue(styleDialog.contains("it.applyPalette(textColor, accentColor)"))
+        assertTrue(styleDialog.contains("cbShareLayout.applyPalette("))
+        assertTrue(styleDialog.contains("palette.accent"))
+        assertTrue(aloudConfig.contains("ReadBarPalette.current(requireContext()).background"))
+        assertTrue(aloudConfig.contains("ReadPreferencePaletteController(listView, palette)"))
+        assertTrue(paletteController.contains("androidx.preference.R.id.seekbar_value"))
+        assertTrue(paletteController.contains("androidx.preference.R.id.seekbar"))
+        assertTrue(paletteController.contains("preference_divider_above"))
+        assertTrue(bookActivity.contains("fragment is MoreConfigDialog"))
+        assertTrue(bookActivity.contains("fragment is ReadStyleDialog"))
+        assertTrue(bookActivity.contains("readAloudConfigDialog.dismissAllowingStateLoss()"))
+    }
+
     private fun checkContrast(palette: ReadBarPalette) = with(palette) {
         fun checkPair(text: Int, surface: Int) {
             assertEquals(255, text ushr 24)

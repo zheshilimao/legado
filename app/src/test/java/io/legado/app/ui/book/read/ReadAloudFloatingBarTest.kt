@@ -211,14 +211,23 @@ class ReadAloudFloatingBarTest {
     }
 
     @Test
-    fun `read aloud settings dialog caps its height for internal scrolling`() {
+    fun `read aloud settings dialog uses the shared bottom sheet surface`() {
         val source = projectFile(
             "src/main/java/io/legado/app/ui/book/read/config/ReadAloudConfigDialog.kt"
         ).readText()
+        val preferences = projectFile("src/main/res/xml/pref_config_aloud.xml").readText()
 
-        assertTrue(source.contains("val maxHeight = minOf((metrics.heightPixels * 0.6f).toInt(), 460.dpToPx())"))
-        assertTrue(source.contains("if (decorView.height > maxHeight)"))
-        assertTrue(source.contains("setLayout(width, maxHeight)"))
+        assertTrue(source.contains("setWindowAnimations(0)"))
+        assertTrue(source.contains("clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)"))
+        assertTrue(source.contains("attr.gravity = Gravity.BOTTOM"))
+        assertTrue(source.contains("setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 360.dpToPx())"))
+        assertTrue(source.contains("ReadBarPalette.current(requireContext()).background"))
+        assertTrue(source.contains("ReadPreferencePaletteController(listView, palette)"))
+        assertTrue(source.contains("bottomDialog++"))
+        assertTrue(source.contains("bottomDialog--"))
+        assertFalse(source.contains("val maxHeight ="))
+        assertFalse(preferences.contains("ThemeSwitch"))
+        assertTrue(preferences.contains("app:isBottomBackground=\"true\""))
     }
 
     @Test

@@ -36,8 +36,6 @@ import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.lib.theme.buttonDisabledColor
 import io.legado.app.lib.theme.getPrimaryTextColor
-import io.legado.app.lib.theme.primaryColor
-import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
 import io.legado.app.service.BaseReadAloudService
@@ -77,18 +75,8 @@ class ReadMenu @JvmOverloads constructor(
     private val chapterNameTextSize = binding.tvChapterName.textSize
     private var confirmSkipToChapter: Boolean = false
     private var isMenuOutAnimating = false
-    private val menuTopIn: Animation by lazy {
-        loadAnimation(context, R.anim.anim_readbook_top_in)
-    }
-    private val menuTopOut: Animation by lazy {
-        loadAnimation(context, R.anim.anim_readbook_top_out)
-    }
-    private val menuBottomIn: Animation by lazy {
-        loadAnimation(context, R.anim.anim_readbook_bottom_in)
-    }
-    private val menuBottomOut: Animation by lazy {
-        loadAnimation(context, R.anim.anim_readbook_bottom_out)
-    }
+    /** 只接受当前标题栏动画的回调，避免上一次菜单动画的过期回调关闭刚打开的菜单。 */
+    private var titleMenuAnimation: Animation? = null
     private val immersiveMenu: Boolean
         get() = AppConfig.readBarStyleFollowPage && ReadBookConfig.durConfig.curBgType() == 0
     private var bgColor: Int = context.bottomBackground
@@ -106,46 +94,70 @@ class ReadMenu @JvmOverloads constructor(
         )
     private val menuInListener = object : Animation.AnimationListener {
         override fun onAnimationStart(animation: Animation) {
-            binding.tvSourceAction.text =
-                ReadBook.bookSource?.bookSourceName ?: context.getString(R.string.book_source)
-            binding.tvSourceAction.isGone = ReadBook.isLocalBook
-            ReadBook.bookSource?.let {
-                if (it.customButton) {
-                    binding.tvCustomBtn.visibility = VISIBLE
-                }
-            }
-            callBack.upSystemUiVisibility()
-            binding.llBrightness.visible(showBrightnessView)
+            if (animation !== titleMenuAnimation) return
+            onMenuInStart()
         }
 
-        @SuppressLint("RtlHardcoded")
         override fun onAnimationEnd(animation: Animation) {
-            binding.vwMenuBg.setOnClickListener { runMenuOut() }
-            callBack.upSystemUiVisibility()
-            if (!LocalConfig.readMenuHelpVersionIsLast) {
-                callBack.showHelp()
-            }
+            if (animation !== titleMenuAnimation) return
+            titleMenuAnimation = null
+            onMenuInEnd()
         }
 
         override fun onAnimationRepeat(animation: Animation) = Unit
     }
     private val menuOutListener = object : Animation.AnimationListener {
         override fun onAnimationStart(animation: Animation) {
-            isMenuOutAnimating = true
-            binding.vwMenuBg.setOnClickListener(null)
+            if (animation !== titleMenuAnimation) return
+            onMenuOutStart()
         }
 
         override fun onAnimationEnd(animation: Animation) {
-            this@ReadMenu.invisible()
-            binding.titleBar.invisible()
-            binding.bottomMenu.invisible()
-            canShowMenu = false
-            isMenuOutAnimating = false
-            onMenuOutEnd?.invoke()
-            callBack.upSystemUiVisibility()
+            if (animation !== titleMenuAnimation) return
+            titleMenuAnimation = null
+            handleMenuOutEnd()
         }
 
         override fun onAnimationRepeat(animation: Animation) = Unit
+    }
+
+    private fun onMenuInStart() {
+        binding.tvSourceAction.text =
+            ReadBook.bookSource?.bookSourceName ?: context.getString(R.string.book_source)
+        binding.tvSourceAction.isGone = ReadBook.isLocalBook
+        ReadBook.bookSource?.let {
+            if (it.customButton) {
+                binding.tvCustomBtn.visibility = VISIBLE
+            }
+        }
+        callBack.upSystemUiVisibility()
+        binding.llBrightness.visible(showBrightnessView)
+    }
+
+    @SuppressLint("RtlHardcoded")
+    private fun onMenuInEnd() {
+        binding.vwMenuBg.setOnClickListener { runMenuOut() }
+        callBack.upSystemUiVisibility()
+        if (!LocalConfig.readMenuHelpVersionIsLast) {
+            callBack.showHelp()
+        }
+    }
+
+    private fun onMenuOutStart() {
+        isMenuOutAnimating = true
+        binding.vwMenuBg.setOnClickListener(null)
+    }
+
+    private fun handleMenuOutEnd() {
+        this@ReadMenu.invisible()
+        binding.titleBar.invisible()
+        binding.bottomMenu.invisible()
+        canShowMenu = false
+        isMenuOutAnimating = false
+        val end = onMenuOutEnd
+        this.onMenuOutEnd = null
+        end?.invoke()
+        callBack.upSystemUiVisibility()
     }
 
     init {
@@ -161,7 +173,25 @@ class ReadMenu @JvmOverloads constructor(
         } else {
             fabNightTheme.setImageResource(R.drawable.ic_brightness)
         }
-        initAnimation()
+        applyColors(applyTitleBar = reset)
+        llBrightness.setOnClickListener(null)
+        seekBrightness.post {
+            seekBrightness.progress = AppConfig.readBrightness
+        }
+        if (AppConfig.showReadTitleBarAddition) {
+            titleBarAddition.visible()
+        } else {
+            titleBarAddition.gone()
+        }
+        updateTitleAdditionLayout()
+        upBrightnessVwPos()
+        /**
+         * 确保视图不被导航栏遮挡
+         */
+        applyNavigationBarPadding()
+    }
+
+    private fun applyColors(applyTitleBar: Boolean) = binding.run {
         tvCustomBtn.setColorFilter(context.accentColor)
         if (immersiveMenu) {
             val lightTextColor = ColorUtils.withAlpha(ColorUtils.lightenColor(textColor), 0.75f)
@@ -170,9 +200,7 @@ class ReadMenu @JvmOverloads constructor(
             titleBar.setColorFilter(textColor)
             tvChapterName.setTextColor(lightTextColor)
             tvChapterUrl.setTextColor(lightTextColor)
-        } else if (reset) {
-            val bgColor = context.primaryColor
-            val textColor = context.primaryTextColor
+        } else if (applyTitleBar) {
             titleBar.setTextColor(textColor)
             titleBar.setBackgroundColor(bgColor)
             titleBar.setColorFilter(textColor)
@@ -215,21 +243,11 @@ class ReadMenu @JvmOverloads constructor(
         tvMemo.setTextColor(textColor)
         vwBrightnessPosAdjust.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         seekBrightness.applyTint(context.accentColor)
-        llBrightness.setOnClickListener(null)
-        seekBrightness.post {
-            seekBrightness.progress = AppConfig.readBrightness
-        }
-        if (AppConfig.showReadTitleBarAddition) {
-            titleBarAddition.visible()
-        } else {
-            titleBarAddition.gone()
-        }
-        updateTitleAdditionLayout()
-        upBrightnessVwPos()
-        /**
-         * 确保视图不被导航栏遮挡
-         */
-        applyNavigationBarPadding()
+    }
+
+    private fun refreshColors() {
+        upColorConfig()
+        applyColors(applyTitleBar = true)
     }
 
     fun reset() {
@@ -348,7 +366,9 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
-        reset()
+        isMenuOutAnimating = false
+        onMenuOutEnd = null
+        refreshColors()
         val showMemo = context.getPrefBoolean(PreferKey.showBookMemo, false)
         binding.llMemo.isVisible = showMemo
         binding.memoSpacer.isVisible = showMemo
@@ -356,12 +376,21 @@ class ReadMenu @JvmOverloads constructor(
         this.visible()
         binding.titleBar.visible()
         binding.bottomMenu.visible()
+        binding.titleBar.clearAnimation()
+        binding.bottomMenu.clearAnimation()
+        titleMenuAnimation = null
         if (anim) {
-            binding.titleBar.startAnimation(menuTopIn)
-            binding.bottomMenu.startAnimation(menuBottomIn)
+            val titleIn = loadAnimation(context, R.anim.anim_readbook_top_in).apply {
+                setAnimationListener(menuInListener)
+            }
+            titleMenuAnimation = titleIn
+            binding.titleBar.startAnimation(titleIn)
+            binding.bottomMenu.startAnimation(
+                loadAnimation(context, R.anim.anim_readbook_bottom_in)
+            )
         } else {
-            menuInListener.onAnimationStart(menuBottomIn)
-            menuInListener.onAnimationEnd(menuBottomIn)
+            onMenuInStart()
+            onMenuInEnd()
         }
     }
 
@@ -372,12 +401,22 @@ class ReadMenu @JvmOverloads constructor(
         callBack.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
         if (this.isVisible) {
+            isMenuOutAnimating = true
+            binding.titleBar.clearAnimation()
+            binding.bottomMenu.clearAnimation()
+            titleMenuAnimation = null
             if (anim) {
-                binding.titleBar.startAnimation(menuTopOut)
-                binding.bottomMenu.startAnimation(menuBottomOut)
+                val titleOut = loadAnimation(context, R.anim.anim_readbook_top_out).apply {
+                    setAnimationListener(menuOutListener)
+                }
+                titleMenuAnimation = titleOut
+                binding.titleBar.startAnimation(titleOut)
+                binding.bottomMenu.startAnimation(
+                    loadAnimation(context, R.anim.anim_readbook_bottom_out)
+                )
             } else {
-                menuOutListener.onAnimationStart(menuBottomOut)
-                menuOutListener.onAnimationEnd(menuBottomOut)
+                onMenuOutStart()
+                handleMenuOutEnd()
             }
         }
     }
@@ -605,11 +644,6 @@ class ReadMenu @JvmOverloads constructor(
                 callBack.showBookMemo()
             }
         }
-    }
-
-    private fun initAnimation() {
-        menuTopIn.setAnimationListener(menuInListener)
-        menuTopOut.setAnimationListener(menuOutListener)
     }
 
     fun upBookView() {

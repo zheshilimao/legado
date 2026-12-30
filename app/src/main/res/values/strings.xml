@@ -1929,4 +1929,11 @@
     <string name="upstream_repository_summary" translatable="false">Legado 3.0 Book Reader with powerful controls</string>
     <string name="project_repository">Project branch repository</string>
     <string name="project_repository_summary" translatable="false">Legado（阅读）个人定制分支</string>
+    <string name="other_settings_general">General</string>
+    <string name="other_settings_audio">Audio and buttons</string>
+    <string name="other_settings_network">Network and services</string>
+    <string name="other_settings_content">Book sources and content</string>
+    <string name="other_settings_storage">Storage and cache</string>
+    <string name="other_settings_performance">Display and performance</string>
+    <string name="other_settings_debug">Debug</string>
 </resources>
