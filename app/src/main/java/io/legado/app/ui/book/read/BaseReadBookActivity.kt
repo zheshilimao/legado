@@ -266,9 +266,26 @@ abstract class BaseReadBookActivity :
         }
     }
 
+    /** 仅对已适配页面底色的底部弹窗使用页面配色。 */
+    protected open fun isPageStyledBottomDialogVisible(): Boolean = false
+
     @SuppressLint("RtlHardcoded")
     private fun upNavigationBar() {
-        binding.navigationBar.gone(!menuLayoutIsVisible)
+        val visible = menuLayoutIsVisible
+        binding.navigationBar.gone(!visible)
+        if (visible) {
+            val followsPage = !AppConfig.isEInkMode && (
+                binding.readMenu.isVisible ||
+                    binding.searchMenu.bottomMenuVisible ||
+                    isPageStyledBottomDialogVisible()
+                )
+            val color = if (followsPage) {
+                ReadBarPalette.current(this).background
+            } else {
+                bottomBackground
+            }
+            binding.navigationBar.setBackgroundColor(color)
+        }
     }
 
     /**

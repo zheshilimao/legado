@@ -1510,6 +1510,9 @@ class ReadBookActivity : BaseReadBookActivity(),
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun isPageStyledBottomDialogVisible(): Boolean =
+        bottomDialog == 1 && isReadAloudDialogShowing()
+
     private fun isReadAloudDialogShowing(): Boolean {
         val fragment = supportFragmentManager.findFragmentByTag(ReadAloudDialog::class.java.simpleName)
         return fragment is ReadAloudDialog
@@ -3786,6 +3789,11 @@ class ReadBookActivity : BaseReadBookActivity(),
                     12 -> readView.upPageTouchClick()
                     13 -> upPageAnim()
                 }
+            }
+            if (1 in values || 2 in values) {
+                readMenu.reset()
+                binding.searchMenu.refreshColors()
+                upNavigationBarColor()
             }
             if (paragraphModeActive) {
                 paragraphReadView.upStyle()

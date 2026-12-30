@@ -1,6 +1,9 @@
 package io.legado.app.ui.book.read.config
 
 import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -12,11 +15,10 @@ import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.EventBus
 import io.legado.app.databinding.DialogReadAloudBinding
 import io.legado.app.help.config.AppConfig
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
+import io.legado.app.ui.book.read.ReadBarPalette
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.widget.dialog.SleepTimerDialog
 import io.legado.app.utils.*
@@ -61,35 +63,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
             dismiss()
             return
         }
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        val textColor = requireContext().getPrimaryTextColor(isLight)
-        binding.run {
-            rootView.setBackgroundColor(bg)
-            tvPre.setTextColor(textColor)
-            tvNext.setTextColor(textColor)
-            ivPlayPrev.setColorFilter(textColor)
-            ivPlayPause.setColorFilter(textColor)
-            ivPlayNext.setColorFilter(textColor)
-            ivStop.setColorFilter(textColor)
-            ivTimer.setColorFilter(textColor)
-            tvTimer.setTextColor(textColor)
-            ivTtsSpeed.setColorFilter(textColor)
-            tvTtsSpeed.setTextColor(textColor)
-            tvTtsSpeedValue.setTextColor(textColor)
-            ivCatalog.setColorFilter(textColor)
-            tvCatalog.setTextColor(textColor)
-            ivMainMenu.setColorFilter(textColor)
-            tvMainMenu.setTextColor(textColor)
-            ivToBackstage.setColorFilter(textColor)
-            tvToBackstage.setTextColor(textColor)
-            ivSetting.setColorFilter(textColor)
-            tvSetting.setTextColor(textColor)
-            ivEngine.setColorFilter(textColor)
-            tvEngineName.setTextColor(textColor)
-            ivImmersiveListen.setColorFilter(textColor)
-            tvImmersiveListen.setTextColor(textColor)
-        }
+        applyPalette(ReadBarPalette.current(requireContext()))
         binding.rootView.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
                 binding.rootView.post { notifyMenuLayoutChanged() }
@@ -97,6 +71,60 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
         }
         initData()
         initEvent()
+    }
+
+    private fun applyPalette(palette: ReadBarPalette) = binding.run {
+        val bg = palette.background
+        val textColor = palette.text
+        rootView.setBackgroundColor(bg)
+        tvPre.setTextColor(textColor)
+        tvNext.setTextColor(textColor)
+        ivPlayPrev.setColorFilter(textColor)
+        ivPlayPause.setColorFilter(textColor)
+        ivPlayNext.setColorFilter(textColor)
+        ivStop.setColorFilter(textColor)
+        ivTimer.setColorFilter(textColor)
+        tvTimer.setTextColor(textColor)
+        ivTtsSpeed.setColorFilter(textColor)
+        tvTtsSpeed.setTextColor(textColor)
+        tvTtsSpeedValue.setTextColor(textColor)
+        ivCatalog.setColorFilter(textColor)
+        tvCatalog.setTextColor(textColor)
+        ivMainMenu.setColorFilter(textColor)
+        tvMainMenu.setTextColor(textColor)
+        ivToBackstage.setColorFilter(textColor)
+        tvToBackstage.setTextColor(textColor)
+        ivSetting.setColorFilter(textColor)
+        tvSetting.setTextColor(textColor)
+        ivEngine.setColorFilter(textColor)
+        tvEngineName.setTextColor(textColor)
+        ivImmersiveListen.setColorFilter(textColor)
+        tvImmersiveListen.setTextColor(textColor)
+        viewAloudDivider.setBackgroundColor(ColorUtils.withAlpha(textColor, 0.15f))
+        fun card(radiusDp: Float, strokeDp: Float = 0f): RippleDrawable {
+            val content = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusDp.dpToPx()
+                setColor(palette.cardBackground)
+                if (strokeDp > 0f) {
+                    setStroke(strokeDp.dpToPx().toInt(), ColorUtils.withAlpha(textColor, 0.2f))
+                }
+            }
+            val mask = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radiusDp.dpToPx()
+                setColor(android.graphics.Color.WHITE)
+            }
+            return RippleDrawable(
+                ColorStateList.valueOf(ColorUtils.withAlpha(textColor, 0.12f)),
+                content,
+                mask,
+            )
+        }
+        llEngine.background = card(12f)
+        llImmersiveListen.background = card(12f)
+        llTimer.background = card(10f, 0.8f)
+        llTtsSpeechRate.background = card(10f, 0.8f)
     }
 
     private fun initData() = binding.run {
@@ -176,9 +204,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
             binding.ivPlayPause,
             binding.ivPlayPause.contentDescription,
         )
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        val textColor = requireContext().getPrimaryTextColor(isLight)
+        val textColor = ReadBarPalette.current(requireContext()).text
         binding.ivPlayPause.setColorFilter(textColor)
     }
 

@@ -27,8 +27,6 @@ import io.legado.app.help.CoverRotationController
 import io.legado.app.help.coverBorderFadeAlpha
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.ThemeStore
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.model.BookCover
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
@@ -244,10 +242,8 @@ class ReadAloudControls(
             .coerceAtLeast(20.dpToPx())
         val capsuleGapPx = (baseCapsuleGapDp * fit * density).roundToInt()
             .coerceAtLeast(2.dpToPx())
-        val foreground = ColorUtils.withAlpha(
-            context.getPrimaryTextColor(ColorUtils.isColorLight(context.bottomBackground)),
-            1f,
-        )
+        val palette = ReadBarPalette.current(context)
+        val foreground = ColorUtils.withAlpha(palette.text, 1f)
 
         pillHeight = heightPx
         capsuleWidth = capsuleWidthPx
@@ -353,7 +349,7 @@ class ReadAloudControls(
     }
 
     private fun stylePill(view: View, heightPx: Int, foreground: Int) {
-        val background = context.bottomBackground
+        val background = ReadBarPalette.current(context).background
         val opacity = prefs.getInt(PreferKey.readAloudControlsOpacity, 90)
             .coerceIn(0, 100) / 100f
         (view.background?.mutate() as? GradientDrawable)?.apply {

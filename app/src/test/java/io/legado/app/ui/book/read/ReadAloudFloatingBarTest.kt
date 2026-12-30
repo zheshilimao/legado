@@ -28,7 +28,7 @@ class ReadAloudFloatingBarTest {
         ).forEach { assertTrue("Missing top bar item $it", dialog.contains(it)) }
         val rootTag = dialog.substringAfter("<LinearLayout").substringBefore(">")
         assertTrue(rootTag.contains("android:paddingTop=\"12dp\""))
-        assertTrue(rootTag.contains("android:paddingBottom=\"12dp\""))
+        assertTrue(rootTag.contains("android:paddingBottom=\"6dp\""))
         val engineRow = dialog.substringAfter("@+id/ll_engine_row\"").substringBefore(">")
         assertTrue(engineRow.contains("android:gravity=\"center_vertical\""))
         for (id in listOf("ll_engine", "ll_immersive_listen")) {

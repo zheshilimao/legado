@@ -35,9 +35,9 @@ class SearchMenu @JvmOverloads constructor(
 
     private val menuBottomIn: Animation = loadAnimation(context, R.anim.anim_readbook_bottom_in)
     private val menuBottomOut: Animation = loadAnimation(context, R.anim.anim_readbook_bottom_out)
-    private val bgColor: Int = context.bottomBackground
-    private val textColor: Int = context.getPrimaryTextColor(ColorUtils.isColorLight(bgColor))
-    private val bottomBackgroundList: ColorStateList =
+    private var bgColor: Int = context.bottomBackground
+    private var textColor: Int = context.getPrimaryTextColor(ColorUtils.isColorLight(bgColor))
+    private var bottomBackgroundList: ColorStateList =
         Selector.colorBuild().setDefaultColor(bgColor)
             .setPressedColor(ColorUtils.darkenColor(bgColor)).create()
     private var onMenuOutEnd: (() -> Unit)? = null
@@ -55,8 +55,10 @@ class SearchMenu @JvmOverloads constructor(
     val bottomMenuVisible get() = isVisible && binding.llBottomMenu.isVisible
 
     init {
+        upColorConfig()
         initAnimation()
         initView()
+        applyColors()
         bindEvent()
         updateSearchInfo()
     }
@@ -73,9 +75,22 @@ class SearchMenu @JvmOverloads constructor(
         updateSearchInfo()
     }
 
+    private fun upColorConfig() {
+        val palette = ReadBarPalette.current(context)
+        bgColor = palette.background
+        textColor = palette.text
+        bottomBackgroundList = Selector.colorBuild()
+            .setDefaultColor(bgColor)
+            .setPressedColor(ColorUtils.darkenColor(bgColor))
+            .create()
+    }
+
     private fun initView() = binding.run {
+        applyNavigationBarPadding()
+    }
+
+    private fun applyColors() = binding.run {
         llSearchBaseInfo.setBackgroundColor(bgColor)
-        tvCurrentSearchInfo.setTextColor(bottomBackgroundList)
         llBottomBg.setBackgroundColor(bgColor)
         fabLeft.backgroundTintList = bottomBackgroundList
         fabLeft.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
@@ -90,11 +105,15 @@ class SearchMenu @JvmOverloads constructor(
         ivSearchContentUp.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         ivSearchContentDown.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
         tvCurrentSearchInfo.setTextColor(textColor)
-        applyNavigationBarPadding()
     }
 
+    fun refreshColors() {
+        upColorConfig()
+        applyColors()
+    }
 
     fun runMenuIn() {
+        refreshColors()
         this.visible()
         binding.llBottomMenu.visible()
         binding.vwMenuBg.visible()
