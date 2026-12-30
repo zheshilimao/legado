@@ -25,6 +25,56 @@ internal fun speechChunkEnd(text: String, start: Int, limit: Int): Int {
     } else end
 }
 
+/**
+ * Soft segmentation for long MiMo voice-clone paragraphs. Prefer the last natural
+ * sentence ending within the limit, then fall back to the existing punctuation-aware split.
+ * A very short leading sentence is skipped so the first chunk still carries enough audio
+ * to cover synthesis of the next chunk.
+ */
+internal fun speechSentenceChunkEnd(text: String, start: Int, limit: Int): Int {
+    require(limit >= 2)
+    if (text.length - start <= limit) return text.length
+    val end = start + limit
+    var sentenceEnd = -1
+    var index = start
+    while (index < end) {
+        val ch = text[index]
+        val isEnding = when (ch) {
+            '。', '！', '？', '；', '!', '?', ';', '\n' -> true
+            '.' -> index == 0 || !text[index - 1].isDigit() || !text[index + 1].isDigit()
+            else -> false
+        }
+        if (isEnding) {
+            var cut = index + 1
+            while (cut < end && (text[cut] in "。！？；.!?;" || text[cut] in CLOSING_QUOTES)) {
+                cut++
+            }
+            sentenceEnd = cut
+            index = cut
+        } else {
+            index++
+        }
+    }
+    val minimum = (limit / 3).coerceAtLeast(1)
+    if (sentenceEnd - start >= minimum) return sentenceEnd
+    return speechChunkEnd(text, start, limit)
+}
+
+private const val CLOSING_QUOTES = "”’）)》〉」』】\"')]}"
+
+internal fun splitSpeechTextForLimit(text: String, limit: Int): List<String> {
+    require(limit >= 2)
+    if (text.length <= limit) return listOf(text)
+    return buildList {
+        var start = 0
+        while (start < text.length) {
+            val end = speechSentenceChunkEnd(text, start, limit)
+            add(text.substring(start, end))
+            start = end
+        }
+    }
+}
+
 internal data class ParagraphSpeechItem(
     val item: ParagraphItem,
     val textStart: Int,
@@ -49,19 +99,24 @@ internal object ParagraphSpeechQueue {
         maxInputLength: Int,
         itemLimit: Int = TTS_PREFETCH_SEGMENT_LIMIT,
         maxChapterPosition: Int? = null,
+        sentenceBoundary: Boolean = false,
     ): List<ParagraphSpeechItem> {
         require(maxInputLength >= 2)
         require(itemLimit >= 0)
         return items.asSequence()
             .filter { maxChapterPosition == null || it.chapterPosition < maxChapterPosition }
-            .map { build(listOf(it), maxInputLength) }
+            .map { build(listOf(it), maxInputLength, sentenceBoundary) }
             .filter { it.isNotEmpty() }
             .take(itemLimit)
             .flatten()
             .toList()
     }
 
-    fun build(items: List<ParagraphItem>, maxInputLength: Int): List<ParagraphSpeechItem> {
+    fun build(
+        items: List<ParagraphItem>,
+        maxInputLength: Int,
+        sentenceBoundary: Boolean = false,
+    ): List<ParagraphSpeechItem> {
         require(maxInputLength >= 2)
         return items.flatMap { item ->
             val original = item.text.toString()
@@ -72,7 +127,11 @@ internal object ParagraphSpeechQueue {
                 val chunks = arrayListOf<ParagraphSpeechItem>()
                 var start = 0
                 while (start < text.length) {
-                    val end = speechChunkEnd(text, start, maxInputLength)
+                    val end = if (sentenceBoundary) {
+                        speechSentenceChunkEnd(text, start, maxInputLength)
+                    } else {
+                        speechChunkEnd(text, start, maxInputLength)
+                    }
                     val chunk = text.substring(start, end)
                     if (!chunk.matches(silentChunk)) {
                         chunks.add(ParagraphSpeechItem(item, start, chunk))

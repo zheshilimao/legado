@@ -37,4 +37,33 @@ class SpeechChunkTest {
         assertEquals(5, speechChunkEnd("part,another part", 0, 8))
         assertEquals(3, speechChunkEnd("共计，1,234.56元整", 0, 10))
     }
+
+    @Test fun sentenceSplitPrefersNaturalSentenceEndingsAndKeepsClosingQuotes() {
+        val text = "第一句。第二句很短。第三句也有句号。第四句还没完呢。"
+        val chunks = splitSpeechTextForLimit(text, 18)
+        assertEquals(
+            listOf("第一句。第二句很短。第三句也有句号。", "第四句还没完呢。"),
+            chunks,
+        )
+        assertEquals(text, chunks.joinToString(""))
+
+        val quoted = "他说：“你好。”后面还有好多好多字。"
+        assertEquals(
+            listOf("他说：“你好。”", "后面还有好多好多字。"),
+            splitSpeechTextForLimit(quoted, 10),
+        )
+        assertEquals(listOf(text), splitSpeechTextForLimit(text, text.length))
+    }
+
+    @Test fun sentenceSplitIgnoresTinyLeadingSentenceAndFallsBackToPunctuation() {
+        val text = "好。后面这一句话很长，还在继续，一直到超过限制为止。"
+        val chunks = splitSpeechTextForLimit(text, 20)
+        assertTrue(chunks.first().length > 2)
+        assertEquals(text, chunks.joinToString(""))
+        chunks.forEach { assertTrue(it.length <= 20) }
+        val noSentence = "甲乙丙，丁戊己，庚辛壬癸。"
+        val fallback = splitSpeechTextForLimit(noSentence, 9)
+        assertEquals(noSentence, fallback.joinToString(""))
+        assertTrue(fallback.all { it.length <= 9 })
+    }
 }

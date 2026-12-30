@@ -218,6 +218,7 @@ internal object MimoCloudTts {
     const val PRESET_STREAM_IDLE_TIMEOUT_MS = 30_000L
     const val SINGLE_RESPONSE_IDLE_TIMEOUT_MS = 120_000L
     const val MAX_REQUEST_WALL_TIMEOUT_MS = 300_000L
+    const val VOICECLONE_SPEECH_CHUNK_CHARS = 80
     const val MAX_TIMEOUT_RETRY_COUNT = 1
     const val MAX_EMPTY_AUDIO_RETRY_COUNT = 2
     const val MAX_CONTENT_FILTER_RETRY_COUNT = 2
@@ -301,6 +302,16 @@ internal object MimoCloudTts {
     private val loggedNotices: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun isMimoTts(httpTts: HttpTTS?): Boolean = httpTts?.id == BUILTIN_ID
+
+    fun speechChunkLimitForModel(model: String?): Int? =
+        if (model?.trim() == MODEL_CLONE) VOICECLONE_SPEECH_CHUNK_CHARS else null
+
+    fun speechChunkLimit(httpTts: HttpTTS?): Int? {
+        val source = httpTts?.takeIf(::isMimoTts) ?: return null
+        val info = runCatching { source.getLoginInfoMap() }.getOrNull() ?: return null
+        val model = info[KEY_MODEL]?.trim().orEmpty().ifEmpty { MODEL_PRESET }
+        return speechChunkLimitForModel(model)
+    }
 
     fun parseConfig(info: Map<String, String>): MimoConfig {
         val selectedEndpoint = info[KEY_ENDPOINT]?.trim().orEmpty()
@@ -1372,6 +1383,9 @@ internal object MimoCloudTts {
     ): OkHttpClient {
         val connectMs = minOf(wallTimeoutMs, CONNECT_TIMEOUT_CAP_MS)
         return base.newBuilder()
+            // The shared HTTP client has a 60s call timeout. Replace it with the MiMo attempt
+            // wall budget so long voice-clone/voice-design synthesis is not cancelled early.
+            .callTimeout(wallTimeoutMs, TimeUnit.MILLISECONDS)
             .connectTimeout(connectMs, TimeUnit.MILLISECONDS)
             .writeTimeout(wallTimeoutMs, TimeUnit.MILLISECONDS)
             .readTimeout(idleTimeoutMs, TimeUnit.MILLISECONDS)

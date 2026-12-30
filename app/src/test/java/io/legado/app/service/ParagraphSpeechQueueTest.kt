@@ -178,4 +178,23 @@ class ParagraphSpeechQueueTest {
         ), 4).isEmpty())
         assertNull(ParagraphSpeechQueue.adjacentItemStart(emptyList(), 0, next = true))
     }
+
+    @Test
+    fun sentenceBoundaryModeSplitsLongParagraphAtSentenceEndPreservingOffsets() {
+        val paragraph = "第一句。第二句很短。第三句也有句号。第四句还没完呢。"
+        val items = listOf(text("first", paragraph, 10), text("second", "短段。", 100))
+        val queue = ParagraphSpeechQueue.build(items, 18, sentenceBoundary = true)
+        assertEquals(
+            listOf(
+                "第一句。第二句很短。第三句也有句号。",
+                "第四句还没完呢。",
+                "短段。",
+            ),
+            queue.map { it.text },
+        )
+        assertEquals(listOf("first", "first", "second"), queue.map { it.item.id })
+        assertEquals(listOf(0, 18, 0), queue.map { it.textStart })
+        assertEquals(paragraph, queue.filter { it.item.id == "first" }.joinToString("") { it.text })
+        assertEquals(queue, ParagraphSpeechQueue.buildPrefetch(items, 18, sentenceBoundary = true))
+    }
 }

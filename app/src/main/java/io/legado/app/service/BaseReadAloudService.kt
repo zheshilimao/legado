@@ -328,6 +328,7 @@ abstract class BaseReadAloudService : BaseService(),
     private var announcedParagraphId: String? = null
     @Volatile private var lastStartedParagraphProgress: ParagraphProgress? = null
     protected open val paragraphSpeechLimit: Int get() = Int.MAX_VALUE
+    protected open val paragraphSpeechSentenceBoundary: Boolean get() = false
 
     private fun invalidateParagraphPlayback() {
         readAloudGeneration.incrementAndGet()
@@ -415,7 +416,9 @@ abstract class BaseReadAloudService : BaseService(),
         val startIndex = items.indexOfFirst { it.id == itemId }.takeIf { it >= 0 }
             ?: ParagraphPosition.findItemIndex(items, position).coerceAtLeast(0)
         val displayIndices = items.mapIndexed { index, item -> item.id to index }.toMap()
-        paragraphSpeechItems = ParagraphSpeechQueue.build(items, paragraphSpeechLimit)
+        paragraphSpeechItems = ParagraphSpeechQueue.build(
+            items, paragraphSpeechLimit, paragraphSpeechSentenceBoundary,
+        )
         contentList = paragraphSpeechItems.map { it.text }
         nowSpeak = paragraphSpeechItems.indexOfFirst { (displayIndices[it.item.id] ?: -1) >= startIndex }
             .takeIf { it >= 0 } ?: paragraphSpeechItems.size
@@ -884,7 +887,10 @@ abstract class BaseReadAloudService : BaseService(),
             do {
                 nowSpeak--
                 paragraphStartPos = 0
-            } while (nowSpeak > 0 && contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+            } while (nowSpeak > 0 && (
+                    contentList[nowSpeak].matches(AppPattern.notReadAloudRegex) ||
+                        readAloudUnits.getOrNull(nowSpeak)?.continuesPreviousSegment == true
+                    ))
             readAloudNumber = readAloudUnits.getOrNull(nowSpeak)?.chapterPosition
                 ?: readAloudNumber
             textChapter?.let {
@@ -911,9 +917,10 @@ abstract class BaseReadAloudService : BaseService(),
             paragraphStartPos = 0
             do {
                 nowSpeak++
-            } while (nowSpeak < contentList.lastIndex &&
-                contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)
-            )
+            } while (nowSpeak < contentList.lastIndex && (
+                    contentList[nowSpeak].matches(AppPattern.notReadAloudRegex) ||
+                        readAloudUnits.getOrNull(nowSpeak)?.continuesPreviousSegment == true
+                    ))
             readAloudNumber = readAloudUnits.getOrNull(nowSpeak)?.chapterPosition
                 ?: readAloudNumber
             textChapter?.let {

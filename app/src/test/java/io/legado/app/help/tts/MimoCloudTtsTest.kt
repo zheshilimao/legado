@@ -26,6 +26,7 @@ import org.junit.Test
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
+import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.ByteBuffer
@@ -38,6 +39,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLHandshakeException
+import kotlin.concurrent.thread
 
 class MimoCloudTtsTest {
 
@@ -1592,6 +1594,84 @@ class MimoCloudTtsTest {
     }
 
     @Test
+    fun `synthesize replaces inherited shared client call timeout with attempt wall budget`(): Unit = runBlocking {
+        val pcmBytes = byteArrayOf(1, 2, 3, 4)
+        val expected = pcm16MonoToWav(pcmBytes, 24_000)
+        val server = ServerSocket(0)
+        var serverFailure: Throwable? = null
+        val serverThread = thread(isDaemon = true) {
+            try {
+                server.accept().use { socket ->
+                    socket.soTimeout = 5_000
+                    val input = socket.getInputStream()
+                    val header = StringBuilder()
+                    while (!header.endsWith("\r\n\r\n")) {
+                        val byte = input.read()
+                        if (byte < 0) break
+                        header.append(byte.toChar())
+                    }
+                    val contentLength = Regex("(?i)\\r\\ncontent-length:\\s*(\\d+)")
+                        .find(header)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    var remaining = contentLength
+                    val buffer = ByteArray(4096)
+                    while (remaining > 0) {
+                        val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+                        if (read < 0) break
+                        remaining -= read
+                    }
+                    Thread.sleep(350)
+                    val encoded = Base64.getEncoder().encodeToString(pcmBytes)
+                    val body = "data: {\"choices\":[{\"delta\":{\"audio\":{\"data\":\"$encoded\",\"format\":\"pcm16\"}}}]}\n" +
+                        "data: [DONE]\n"
+                    val bodyBytes = body.toByteArray()
+                    val out = socket.getOutputStream()
+                    out.write(
+                        ("HTTP/1.1 200 OK\r\n" +
+                            "Content-Type: text/event-stream\r\n" +
+                            "Content-Length: ${bodyBytes.size}\r\n" +
+                            "Connection: close\r\n\r\n").toByteArray()
+                    )
+                    out.write(bodyBytes)
+                    out.flush()
+                }
+            } catch (t: Throwable) {
+                serverFailure = t
+            }
+        }
+        val client = OkHttpClient.Builder()
+            .callTimeout(100, TimeUnit.MILLISECONDS)
+            .readTimeout(100, TimeUnit.MILLISECONDS)
+            .build()
+        val config = MimoConfig(
+            apiKey = "sk-fake-key",
+            configuredBaseUrl = "http://127.0.0.1:${server.localPort}/v1",
+            model = MimoCloudTts.MODEL_PRESET,
+            voice = MimoCloudTts.DEFAULT_VOICE_ID,
+            style = "",
+            instructions = "",
+            temperature = 0.6f,
+            userAgent = MimoCloudTts.DEFAULT_USER_AGENT,
+        )
+        try {
+            val audio = MimoCloudTts.synthesize(
+                config = config,
+                text = "长请求超时测试",
+                speed = 1f,
+                clientProvider = { client },
+                attemptTimeoutMs = 3_000L,
+                maxRetries = 0,
+            )
+            assertArrayEquals(expected, audio)
+        } finally {
+            server.close()
+            client.dispatcher.executorService.shutdownNow()
+            client.connectionPool.evictAll()
+            serverThread.join(5_000)
+        }
+        serverFailure?.let { throw AssertionError("mock server failed", it) }
+    }
+
+    @Test
     fun `synthesize validates config and speakable text before network`() = runBlocking {
         val clientProvider: () -> OkHttpClient = { error("Network must not be called") }
         val base = MimoConfig(
@@ -1658,6 +1738,18 @@ class MimoCloudTtsTest {
         assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
         assertNull(WavAudioSpeedProcessor.sampleRate(pcm))
         assertArrayEquals(pcm, wav.copyOfRange(44, wav.size))
+    }
+
+    @Test
+    fun `only voice clone splits long paragraphs into shorter speech requests`() {
+        assertEquals(
+            MimoCloudTts.VOICECLONE_SPEECH_CHUNK_CHARS,
+            MimoCloudTts.speechChunkLimitForModel(MimoCloudTts.MODEL_CLONE),
+        )
+        assertNull(MimoCloudTts.speechChunkLimitForModel(MimoCloudTts.MODEL_PRESET))
+        assertNull(MimoCloudTts.speechChunkLimitForModel(MimoCloudTts.MODEL_DESIGN))
+        assertNull(MimoCloudTts.speechChunkLimitForModel(null))
+        assertNull(MimoCloudTts.speechChunkLimit(null))
     }
 
     private fun sseResponse(

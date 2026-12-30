@@ -286,4 +286,25 @@ class ReadAloudSpeechUnitsTest {
         assertEquals(listOf(0, 4, 4003, text.indexOf('继')), calls.map { it.chapterPosition })
         assertEquals(text.replace("\n", ""), calls.joinToString("") { it.text })
     }
+
+    @Test
+    fun `mimo voiceclone chunking keeps offsets continuation flags and prefetch alignment`() {
+        val text = "第一句。第二句很短。第三句也有句号。第四句还没完呢。"
+        val unit = ReadAloudSpeechUnit(text, 100)
+        val chunks = splitReadAloudSpeechUnit(unit, 18)
+        assertEquals(
+            listOf("第一句。第二句很短。第三句也有句号。", "第四句还没完呢。"),
+            chunks.map { it.text },
+        )
+        assertEquals(listOf(100, 118), chunks.map { it.chapterPosition })
+        assertEquals(listOf(false, true), chunks.map { it.continuesPreviousSegment })
+        assertEquals(
+            chunks.map { it.text },
+            httpPrefetchTexts(text, includeTail = true, limit = 10, splitLimit = 18),
+        )
+        assertEquals(
+            listOf(unit),
+            splitReadAloudSpeechUnit(unit, text.length),
+        )
+    }
 }

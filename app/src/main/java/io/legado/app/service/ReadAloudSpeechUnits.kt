@@ -7,6 +7,8 @@ import io.legado.app.ui.book.read.page.entities.TextChapter
 internal data class ReadAloudSpeechUnit(
     val text: String,
     val chapterPosition: Int,
+    /** True when this entry is a later chunk of the same original paragraph. */
+    val continuesPreviousSegment: Boolean = false,
 )
 
 internal enum class SystemSpeechPunctuation(val value: String) {
@@ -164,3 +166,27 @@ internal fun buildReadAloudSpeechUnits(
     text = chapter.getNeedReadAloud(0, false, 0),
     pageStarts = if (pageSplit) chapter.pages.map { it.chapterPosition } else emptyList(),
 )
+
+internal fun splitReadAloudSpeechUnit(
+    unit: ReadAloudSpeechUnit,
+    limit: Int,
+): List<ReadAloudSpeechUnit> {
+    if (unit.text.length <= limit) return listOf(unit)
+    val chunks = ArrayList<ReadAloudSpeechUnit>()
+    var start = 0
+    while (start < unit.text.length) {
+        val end = speechSentenceChunkEnd(unit.text, start, limit)
+        val chunk = unit.text.substring(start, end)
+        if (isSpeakableHttpTtsText(chunk)) {
+            chunks.add(
+                ReadAloudSpeechUnit(
+                    text = chunk,
+                    chapterPosition = unit.chapterPosition + start,
+                    continuesPreviousSegment = unit.continuesPreviousSegment || start > 0,
+                )
+            )
+        }
+        start = end
+    }
+    return chunks
+}

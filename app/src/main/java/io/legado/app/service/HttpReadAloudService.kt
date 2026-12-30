@@ -108,9 +108,17 @@ internal fun httpPrefetchTexts(
     text: String,
     includeTail: Boolean,
     limit: Int = TTS_PREFETCH_SEGMENT_LIMIT,
+    splitLimit: Int? = null,
 ): List<String> {
     val complete = if (includeTail) text else text.substringBeforeLast('\n', "")
-    return complete.splitToSequence('\n')
+    val lines = complete.splitToSequence('\n').filter(::isSpeakableHttpTtsText)
+    val segments = if (splitLimit == null) {
+        lines
+    } else {
+        require(splitLimit >= 2)
+        lines.flatMap { splitSpeechTextForLimit(it, splitLimit).asSequence() }
+    }
+    return segments
         .filter(::isSpeakableHttpTtsText)
         .take(limit.coerceAtLeast(0))
         .toList()
@@ -326,8 +334,20 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
     }
 
-    internal override fun prepareSpeechUnits(units: List<ReadAloudSpeechUnit>): List<ReadAloudSpeechUnit> =
-        filterPunctuationOnlySpeechUnits(units)
+    internal override fun prepareSpeechUnits(units: List<ReadAloudSpeechUnit>): List<ReadAloudSpeechUnit> {
+        val speakable = filterPunctuationOnlySpeechUnits(units)
+        val chunkLimit = mimoVoiceCloneSpeechLimit() ?: return speakable
+        return speakable.flatMap { splitReadAloudSpeechUnit(it, chunkLimit) }
+    }
+
+    private fun mimoVoiceCloneSpeechLimit(): Int? =
+        MimoCloudTts.speechChunkLimit(ReadAloud.httpTTS)
+
+    protected override val paragraphSpeechLimit: Int
+        get() = mimoVoiceCloneSpeechLimit() ?: super.paragraphSpeechLimit
+
+    protected override val paragraphSpeechSentenceBoundary: Boolean
+        get() = mimoVoiceCloneSpeechLimit() != null
 
     private fun normalizeHttpSpeechStart(): Boolean {
         if (paragraphMode) return true
@@ -773,10 +793,14 @@ class HttpReadAloudService : BaseReadAloudService(),
         if (!paragraphPrefetchState.claimAttempt(request)) return
         pendingParagraphPrefetchTarget = target
         paragraphPrefetchJob = lifecycleScope.launch(IO) {
-            val allSpeech = ParagraphSpeechQueue.build(target.paragraphItems, paragraphSpeechLimit)
+            val sentenceBoundary = paragraphSpeechSentenceBoundary
+            val allSpeech = ParagraphSpeechQueue.build(
+                target.paragraphItems, paragraphSpeechLimit, sentenceBoundary,
+            )
             val pageCutoff = prefetchPageCutoff(target, window.pageLimit)
             val items = ParagraphSpeechQueue.buildPrefetch(
                 target.paragraphItems, paragraphSpeechLimit, window.segmentLimit, pageCutoff,
+                sentenceBoundary,
             )
             val allTexts = allSpeech.map { it.text }
             val indexByKey = allSpeech.withIndex().associate { (idx, item) ->
@@ -894,7 +918,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                     }
                     val mediaItem = createQueueMediaItem(Uri.fromFile(audioFile), index, sessionId)
                     val pauseDuration = normalizeHttpTtsPauseDuration(httpTts.pauseDuration)
-                    val pauseItem = if (shouldInsertHttpTtsPause(
+                    val nextContinuesSegment =
+                        readAloudUnits.getOrNull(index + 1)?.continuesPreviousSegment == true
+                    val pauseItem = if (!nextContinuesSegment && shouldInsertHttpTtsPause(
                             index,
                             contentList.lastIndex,
                             pauseDuration
@@ -973,6 +999,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             chapter.getNeedReadAloud(0, byPage, 0, pageEnd),
             complete || byPage,
             limit,
+            mimoVoiceCloneSpeechLimit(),
         )
     }
 
@@ -991,7 +1018,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             return texts.map { PrefetchSpeech(it, MimoContext.EMPTY) }
         }
         val allTexts = runCatching {
-            filterPunctuationOnlySpeechUnits(
+            prepareSpeechUnits(
                 buildReadAloudSpeechUnits(chapter, readAloudByPage)
             ).map { it.text }
         }.getOrDefault(emptyList())
@@ -1109,7 +1136,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                             sessionId
                         )
                         val pauseDuration = normalizeHttpTtsPauseDuration(httpTts.pauseDuration)
-                        val pauseMediaSource = if (shouldInsertHttpTtsPause(
+                        val nextContinuesSegment =
+                            readAloudUnits.getOrNull(index + 1)?.continuesPreviousSegment == true
+                        val pauseMediaSource = if (!nextContinuesSegment && shouldInsertHttpTtsPause(
                                 index,
                                 contentList.lastIndex,
                                 pauseDuration
